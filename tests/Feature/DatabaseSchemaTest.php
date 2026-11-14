@@ -196,3 +196,32 @@ it('tidak menggandakan data saat seeder dijalankan ulang', function () {
     expect(User::count())->toBe(2)
         ->and(Menu::count())->toBe(3);
 });
+
+it('memulihkan menu contoh yang sudah dihapus saat seeder dijalankan ulang', function () {
+    $this->seed();
+
+    Menu::where('name', 'Nasi Goreng')->firstOrFail()->delete();
+
+    $this->seed();
+
+    expect(Menu::where('name', 'Nasi Goreng')->count())->toBe(1)
+        ->and(Menu::withTrashed()->where('name', 'Nasi Goreng')->count())->toBe(1);
+});
+
+it('membuat kode transaksi otomatis saat transaksi disimpan', function () {
+    $transaction = Transaction::factory()->create();
+
+    expect($transaction->code)->toMatch('/^TRX\d+$/');
+});
+
+it('tidak memakai sequence saat transaksi hanya dibuat di memori', function () {
+    $before = DB::selectOne('SELECT last_value, is_called FROM transaction_code_seq');
+
+    $transaction = Transaction::factory()->make();
+
+    $after = DB::selectOne('SELECT last_value, is_called FROM transaction_code_seq');
+
+    expect($transaction->code)->toBeNull()
+        ->and($after->last_value)->toBe($before->last_value)
+        ->and($after->is_called)->toBe($before->is_called);
+});

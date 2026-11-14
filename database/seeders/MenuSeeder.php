@@ -19,7 +19,15 @@ class MenuSeeder extends Seeder
         ];
 
         foreach ($menus as $menu) {
-            Menu::updateOrCreate(['name' => $menu['name']], $menu);
+            $existing = Menu::withTrashed()->firstOrNew(['name' => $menu['name']]);
+
+            $existing->fill($menu);
+
+            if ($existing->trashed()) {
+                $existing->deleted_at = null;
+            }
+
+            $existing->save();
         }
     }
 }

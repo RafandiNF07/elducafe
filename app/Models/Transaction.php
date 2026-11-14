@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 class Transaction extends Model
 {
@@ -45,6 +46,26 @@ class Transaction extends Model
             'table_number' => 'integer',
             'total_amount' => 'integer',
         ];
+    }
+
+    /**
+     * Generate the transaction code from the PostgreSQL sequence on insert.
+     */
+    protected static function booted(): void
+    {
+        static::creating(function (Transaction $transaction): void {
+            $transaction->code ??= self::nextCode();
+        });
+    }
+
+    /**
+     * Generate the next transaction code from the PostgreSQL sequence.
+     */
+    private static function nextCode(): string
+    {
+        return DB::selectOne(
+            "SELECT 'TRX' || LPAD(nextval('transaction_code_seq')::text, 3, '0') AS code"
+        )->code;
     }
 
     /**

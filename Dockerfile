@@ -15,7 +15,7 @@ ENV APP_ENV=production \
     TZ=Asia/Jakarta
 
 RUN install-php-extensions \
-    pdo_pgsql intl opcache mbstring xml ctype fileinfo tokenizer zip
+    pdo_pgsql intl opcache mbstring xml ctype fileinfo tokenizer zip sodium
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 COPY composer.json composer.lock ./
@@ -28,7 +28,8 @@ COPY --from=assets /app/public/build ./public/build
 COPY docker/Caddyfile /etc/caddy/Caddyfile
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 
-RUN php artisan package:discover --ansi \
+RUN mkdir -p /config /data \
+ && php artisan package:discover --ansi \
  && chmod +x /usr/local/bin/entrypoint.sh \
  && chown -R www-data:www-data storage bootstrap/cache /config /data
 
