@@ -87,7 +87,8 @@ Programmer:
 Pendaftaran mandiri, reset password mandiri, self-order pelanggan, integrasi
 payment gateway/QR, uang kembalian/closing kasir, stok/resep, reservasi/denah
 meja, cetak struk/PDF/Excel, diskon/pajak/promo, multi-cabang, dashboard
-analitik lain. *(detail lengkap di `COMPACTION.md` §4.2)*
+analitik lain. *(detail lengkap di `COMPACTION.md` §4.2; daftar backlog opsional
+beserta urutan usulannya ada di §7.3)*
 
 ### 1.3 Matriks akses
 
@@ -103,7 +104,7 @@ analitik lain. *(detail lengkap di `COMPACTION.md` §4.2)*
 Aturan akses wajib:
 - Semua route selain `/login` dan `/health` memerlukan sesi.
 - Otorisasi diperiksa di **server** pada tiap request; akses lintas role → `403` (bukan sekadar disembunyikan).
-- Owner diarahkan ke `/menus` atau `/reports/daily`; Pegawai ke `/orders`.
+- Owner diarahkan ke `/reports/daily`; Pegawai ke `/orders`.
 - Logout menghapus sesi dan tidak bisa diulang lewat tombol back.
 
 ---
@@ -493,9 +494,34 @@ sementara mengikuti DK yang telah dicatat.
 
 1. Apakah riwayat difilter per hari secara default atau menampilkan semua? *(DK-09: tampilkan semua + filter opsional)*
 2. Apakah kategori menu perlu bisa ditambah Owner, atau tetap dua nilai? *(DK-02: `Makanan`/`Minuman`)*
-3. Apakah nomor meja perlu master meja + deteksi bentrok? *(DK-05: integer positif, tanpa master)*
-4. Apakah diperlukan cetak struk / ekspor laporan? *(di luar lingkup MVP)*
-5. Apakah pembayaran QR perlu dicatat metode/metadata-nya? *(di luar lingkup MVP)*
+
+Fitur yang bersifat opsional (master meja, struk, ekspor, metode pembayaran, dan
+lain-lain) dipindahkan ke backlog §7.3 dan tidak menghambat MVP.
+
+### 7.3 Backlog opsional (di luar MVP)
+
+Fitur yang **hanya boleh dikerjakan bila enam use case selesai, DoD terpenuhi,
+dan masih ada waktu tersisa**. Semua item memerlukan persetujuan eksplisit
+sebelum masuk ruang lingkup, dan tidak boleh dimulai di tengah fase inti.
+
+| ID | Fitur | Nilai | Dampak teknis | Prasyarat |
+|---|---|---|---|---|
+| B-01 | Reset password mandiri ("Lupa PIN" aktif) | Pengguna dapat memulihkan akses tanpa bantuan manual | Butuh kanal verifikasi; skema belum punya email dan `password_reset_tokens` | Keputusan kanal: reset oleh Owner, email, atau OTP WhatsApp |
+| B-02 | Cetak struk | Bukti pembayaran untuk pelanggan | Tampilan print-friendly; PDF bila perlu | Keputusan ukuran kertas dan isi struk |
+| B-03 | Metode pembayaran (Tunai/QRIS/Transfer) | Rekap per metode dan dasar rekonsiliasi kas | Kolom `payment_method` + validasi + filter rekap; tetap tanpa payment gateway | Keputusan daftar metode dan nilai default |
+| B-04 | Grafik penjualan 7 hari | Tren penjualan untuk Owner | Agregasi 7 hari + bar CSS tanpa library (lihat K-08) | Data transaksi sudah stabil |
+| B-05 | Ekspor laporan (CSV/Excel) | Arsip dan analisis di luar aplikasi | Endpoint ekspor + format berkas | Keputusan kolom dan rentang tanggal |
+| B-06 | Master meja + deteksi bentrok | Mengurangi salah input nomor meja | Tabel `tables` + relasi + validasi | Keputusan apakah satu meja boleh dipakai bersamaan |
+| B-07 | Manajemen pengguna oleh Owner | Owner dapat menambah/menonaktifkan Pegawai | CRUD user terbatas + kebijakan keamanan | Tetap tanpa pendaftaran mandiri |
+| B-08 | Pembatalan/void transaksi | Koreksi transaksi yang salah simpan | Status batal + audit + dampak rekap | Keputusan siapa yang boleh dan apakah transaksi batal dihitung |
+| B-09 | Diskon, pajak, dan promo | Mendukung harga khusus | Perubahan perhitungan total dan snapshot | Keputusan aturan bisnis dan pembulatan |
+| B-10 | Uang kembalian dan closing kasir | Rekonsiliasi kas harian | Modul kas per shift | Keputusan alur tutup kas |
+| B-11 | Integrasi payment gateway/QRIS | Pembayaran terverifikasi otomatis | Webhook, idempotensi, kredensial pihak ketiga | Di luar kapasitas 4 minggu programmer |
+| B-12 | Multi-cabang | Skala operasional | Scoping cabang di semua tabel | Keputusan model bisnis |
+
+Urutan usulan bila waktu tersisa: **B-03 → B-02 → B-04 → B-01 → B-05**, karena
+paling dekat dengan operasional harian dan tidak mengubah inti model data.
+B-06 sampai B-12 sebaiknya tidak disentuh dalam siklus ini.
 
 Risiko teknis utama:
 
