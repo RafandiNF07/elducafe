@@ -278,14 +278,23 @@ Nomor fase mengikuti §21 `README.md` dan dipetakan ke jadwal proposal 12 minggu
 
 ### Fase 0 — Fondasi proyek *(Minggu 1–4, paralel dengan analisis)*
 
-- [ ] 🔵 Inisialisasi repo Git di **akar proyek** (`/home/rafa/Kuliah/rplbo`), bukan di `dokumen/`.
-- [ ] 🔵 Inisialisasi Laravel 12 + Inertia + adapter React + TypeScript (strict) + Tailwind + Vite.
-- [ ] 🔵 ESLint + Prettier untuk React/TypeScript.
-- [ ] 🔵 `.env.example` lengkap (tanpa nilai rahasia), `.gitignore`, `.nvmrc` (pin Node 26).
-- [ ] 🔵 `Dockerfile` multi-stage (FrankenPHP + build asset), `docker/Caddyfile`, `docker/entrypoint.sh`, `compose.yaml` (PostgreSQL lokal), `.dockerignore`.
-- [ ] 🔵 Route `/health` (cek koneksi DB).
+- [x] 🔵 Inisialisasi repo Git di **akar proyek** (`/home/rafa/Kuliah/rplbo`), bukan di `dokumen/`.
+- [x] 🔵 Inisialisasi Laravel 12 + Inertia + adapter React + TypeScript (strict) + Tailwind + Vite.
+- [x] 🔵 ESLint + Prettier untuk React/TypeScript.
+- [x] 🔵 `.env.example` lengkap (tanpa nilai rahasia), `.gitignore`, `.nvmrc` (pin Node 26).
+- [x] 🔵 `Dockerfile` multi-stage (FrankenPHP + build asset), `docker/Caddyfile`, `docker/entrypoint.sh`, `compose.yaml` (PostgreSQL lokal), `.dockerignore`.
+- [x] 🔵 Route `/health` (cek koneksi DB).
 - [ ] 🟡 Dokumen kontrak data (page props & request/response per use case) — acuan bersama 🔵/🟢.
 - **Deliverable:** proyek jalan lokal (`composer`, `npm ci`, `npm run dev`), image Docker berhasil dibangun, `/health` OK.
+
+> **Status Fase 0 (14 November 2026):** bagian 🔵 selesai. Versi aktual: Laravel
+> 12.72.0, Inertia Laravel 3.7.0, `@inertiajs/react` 3.11.0, React 19.3.1,
+> TypeScript 5.9.3 (strict), Vite 7.3.8, Tailwind 4.3.5, Pest 4.7.8, PostgreSQL 17
+> (Docker). Verifikasi: `composer test` (4 lulus), `npm run lint`,
+> `npm run typecheck`, `npm run build`, image `eldu-saji:local` berjalan, dan
+> `/health` mengembalikan `{"status":"ok"}`. Dockerfile menambahkan ekstensi `zip`
+> (dibutuhkan Composer) dan `docker/postgres/init.sql` membuat database uji
+> `eldu_saji_test`.
 
 ### Fase 1 — Skema data *(Minggu 5)*
 
