@@ -1,0 +1,491 @@
+# RENCANA IMPLEMENTASI — ELDU-SAJI
+
+> Dokumen ini adalah **rencana kerja teknis** untuk membangun sistem web
+> **ELDU-SAJI** (EL DU Sistem Aplikasi Kasir dan Jurnal Transaksi) pada EL DU Cafe.
+>
+> Sumber acuan (urutan prioritas bila terjadi perbedaan):
+> 1. `dokumen/TEAM 3 USE CASE SPECIFICATION.pdf`
+> 2. `dokumen/TEAM 3 USE CASE SCENARIO REVISI.pdf`
+> 3. `dokumen/SISTEM_INFORMASI_MANAJEMEN_OPERASIONAL_DAN_PEMESANAN_PADA_EL_DU (4).pdf`
+> 4. `dokumen/TEAM 3 USE CASE DIAGRAM REVISI.pdf`
+> 5. `dokumen/README.md` (keputusan teknis) dan `dokumen/COMPACTION.md` (konteks kerja)
+>
+> Dokumen ini menjabarkan **apa** yang dikerjakan, **kapan**, dan **kapan dianggap
+> selesai**. Detail aturan bisnis (BR-01–BR-25), keputusan turunan (DK-01–DK-17),
+> model data, dan skenario uji tetap merujuk ke `COMPACTION.md`.
+
+---
+
+## 0. Ringkasan eksekutif
+
+| Aspek | Isi |
+|---|---|
+| Produk | Sistem informasi manajemen operasional & pemesanan berbasis web untuk kasir EL DU Cafe |
+| Pengguna | 2 peran: **Owner** dan **Pegawai** |
+| Use case | 6 (login, kelola menu, pesanan, status pembayaran, riwayat, rekapitulasi) |
+| Backend | PHP 8.5.12 + Laravel 12 |
+| Frontend | React + TypeScript + Tailwind, dihubungkan lewat **Inertia.js** (tanpa REST API terpisah) |
+| Database | PostgreSQL 17 (Azure Flexible Server, Burstable B1ms) |
+| Cache/Queue | Tanpa Redis — session cookie, rate limit store database |
+| Deploy | Docker (FrankenPHP) → Azure App Service Linux B1, image di ACR Basic |
+| CI/CD | GitHub Actions + OIDC |
+| Durasi | 3 bulan kalender (12 minggu), mengikuti jadwal proposal |
+| Anggaran Programmer | ≤ 1 bulan (4 minggu), khusus non-frontend |
+
+### 0.1 Batasan waktu & pembagian kerja (WAJIB dibaca)
+
+Pembagian kerja mengikuti **personel proposal**, dengan batasan waktu baru dari
+Programmer:
+
+| Peran | Tanggung jawab | Durasi tersedia |
+|---|---|---|
+| **Programmer** | **Non-frontend**: backend (controller, service, validator, policy), basis data, logika bisnis, integrasi auth/role, pengujian, Docker, CI/CD, deploy Azure | **≤ 1 bulan (4 minggu)** |
+| **Desainer** | **Frontend**: halaman React, komponen, styling Tailwind, UI/UX, alur navigasi | Minggu 5–8 (paralel, tidak membebani anggaran Programmer) |
+| **Analis** | Spesifikasi kebutuhan, pemodelan, skenario uji, validasi hasil | Minggu 1–4 & 9–12 |
+| **Ketua** | Koordinasi, komunikasi owner, jadwal, serah terima | Sepanjang proyek |
+
+**Implikasi pada rencana:**
+
+1. Seluruh pekerjaan backend + basis data + pengujian + deploy **harus selesai
+   dalam 4 minggu**. Frontend disiapkan Desainer secara paralel; Programmer fokus
+   ke kontrak API/Inertia (page props, payload request) yang jelas agar keduanya
+   bisa jalan bersamaan tanpa saling menunggu.
+2. Urutan backend dipadatkan dan **beberapa use case dikerjakan paralel dalam
+   sprint** (lihat §6). Prioritas diurutkan berdasarkan ketergantungan data, bukan
+   kenyamanan.
+3. Untuk muat di 1 bulan, prioritas penyederhanaan **bila waktu mepet**:
+   - Frontend "cukup berfungsi" dulu (Desainer); polish UI di akhir.
+   - Pengujian diprioritaskan ke flow wajib §5 (basic + exception kritis + akses
+     lintas role) terlebih dahulu; sisanya dilengkapi di minggu terakhir.
+   - Deploy Azure & CI/CD boleh menggunakan langkah dari `README.md` §9 langsung
+     (tanpa otomasi tambahan) sebagai fallback bila waktu habis.
+4. Frontend dan backend disepakati **kontrak data** sejak awal (daftar page props,
+   shape request/response) agar tidak ada rework.
+
+---
+
+## 1. Ruang lingkup
+
+### 1.1 Yang dibangun (6 use case)
+
+| ID | Use case | Aktor | Halaman utama | Route acuan |
+|---|---|---|---|---|
+| UC-01 | Melakukan Login | Owner, Pegawai | `/login` | `GET/POST /login`, `POST /logout` |
+| UC-02 | Mengelola Data Menu | Owner | `/menus` | `GET /menus`, `POST /menus`, `GET /menus/:id/edit`, `PUT /menus/:id`, `DELETE /menus/:id` |
+| UC-03 | Memasukkan Pesanan Pelanggan | Pegawai | `/orders` | `GET /orders`, `POST /orders`, `PATCH /transactions/:id/table` |
+| UC-04 | Mengubah Status Pembayaran | Pegawai | `/payments` | `GET /payments`, `PATCH /transactions/:id/payment` |
+| UC-05 | Melihat Riwayat Transaksi | Owner, Pegawai | `/transactions` | `GET /transactions`, `GET /transactions/:id` |
+| UC-06 | Melihat Rekapitulasi Pendapatan | Owner | `/reports/daily` | `GET /reports/daily` |
+| — | Health check (operasional) | Publik | `/health` | `GET /health` |
+
+### 1.2 Yang TIDAK dibangun (batas MVP)
+
+Pendaftaran mandiri, reset password mandiri, self-order pelanggan, integrasi
+payment gateway/QR, uang kembalian/closing kasir, stok/resep, reservasi/denah
+meja, cetak struk/PDF/Excel, diskon/pajak/promo, multi-cabang, dashboard
+analitik lain. *(detail lengkap di `COMPACTION.md` §4.2)*
+
+### 1.3 Matriks akses
+
+| Use case | Owner | Pegawai |
+|---|---:|---:|
+| UC-01 Login | Ya | Ya |
+| UC-02 Kelola Menu | Ya | Tidak |
+| UC-03 Pesanan | Tidak | Ya |
+| UC-04 Status Pembayaran | Tidak | Ya |
+| UC-05 Riwayat | Ya | Ya |
+| UC-06 Rekapitulasi | Ya | Tidak |
+
+Aturan akses wajib:
+- Semua route selain `/login` dan `/health` memerlukan sesi.
+- Otorisasi diperiksa di **server** pada tiap request; akses lintas role → `403` (bukan sekadar disembunyikan).
+- Owner diarahkan ke `/menus` atau `/reports/daily`; Pegawai ke `/orders`.
+- Logout menghapus sesi dan tidak bisa diulang lewat tombol back.
+
+---
+
+## 2. Keputusan teknis (beku dari README)
+
+| Komponen | Pilihan |
+|---|---|
+| Backend | PHP 8.5.12, Laravel 12 |
+| Frontend | React + TypeScript |
+| Adapter UI | Inertia.js (Laravel + React, tanpa REST API terpisah) |
+| Styling | Tailwind CSS |
+| ORM | Eloquent |
+| Validasi | Form Request Laravel |
+| Testing | Pest/PHPUnit (+ Laravel Dusk opsional) |
+| Runtime frontend | Node.js 26 LTS (hanya untuk build asset) |
+| DB | PostgreSQL 17, integer rupiah (tanpa float) |
+| Session | Cookie driver |
+| Rate limit | Database store |
+| Deploy | Docker multi-stage → App Service Linux B1 (custom container), `WEBSITES_PORT=8080` |
+| Registry | ACR Basic + managed identity |
+| CI/CD | GitHub Actions + OIDC + `azure/webapps-deploy` |
+| Monitoring | Application Insights |
+
+> **Catatan penyelarasan:** `README.md` §11 "Struktur proyek" memuat nama file
+> `.ts` (`auth_controller.ts`, `routes/web.ts`, `start/kernel.ts`, dll.) yang
+> merupakan konvensi AdonisJS/Node, bukan Laravel. Karena stack yang dibekukan
+> adalah **Laravel (PHP)**, struktur aktual mengikuti konvensi Laravel:
+> `app/Http/Controllers/*.php`, `app/Http/Middleware`, `app/Models/*.php`,
+> `app/Services/*.php`, `app/Http/Requests/*.php`, `app/Policies/*.php`,
+> `routes/web.php`, `bootstrap/app.php`. Pemetaan tanggung jawab lapisan tetap
+> sama seperti §11 (controller → service → model; policy → otorisasi; view → tampilan).
+
+---
+
+## 2.1 Arsitektur aplikasi & aturan lapisan (KEPUTUSAN FINAL)
+
+**Keputusan:** Arsitektur = **Laravel MVC + Service Layer + Form Request + Policy**.
+**Bukan** Clean Architecture murni. Alasan lengkap telah dibahas; dirangkum:
+domain logic tipis (6 use case CRUD + sedikit kalkulasi), tim berpengalaman
+Laravel, dan batasan 1 bulan Programmer. Disiplin lapisan, bukan nama arsitektur,
+yang mencegah controller gemuk.
+
+### Alur request
+
+```text
+Request
+   │
+   ▼
+Route (routes/web.php)
+   │
+   ▼
+Middleware (auth, role)          ← cek sesi + izin peran; lintas role → 403
+   │
+   ▼
+Controller (tipis)               ← hanya terima request → panggil Service → kirim response
+   │
+   ├── Form Request (validasi)   ← cek bentuk & isi input, pesan error Indonesia
+   ▼
+Service (aturan bisnis + transaksi DB)  ← BR-01..BR-25, DB::transaction, atomicity
+   │
+   ▼
+Model Eloquent (relasi + query)  ← akses data, scope, soft delete
+   │
+   ▼
+Response → Inertia → halaman React (tampilan)
+```
+
+### Struktur folder final
+
+```text
+.
+├── app/
+│   ├── Http/
+│   │   ├── Controllers/         # tipis: request/response + panggil Service
+│   │   │   ├── AuthController.php
+│   │   │   ├── MenuController.php
+│   │   │   ├── OrderController.php
+│   │   │   ├── PaymentController.php
+│   │   │   ├── TransactionController.php
+│   │   │   └── ReportController.php
+│   │   ├── Middleware/          # auth + role (EnsureUserHasRole)
+│   │   └── Requests/            # Form Request (validasi)
+│   │       ├── StoreMenuRequest.php
+│   │       ├── UpdateMenuRequest.php
+│   │       ├── StoreOrderRequest.php
+│   │       └── UpdatePaymentRequest.php
+│   ├── Models/                  # Eloquent + relasi + scope
+│   │   ├── User.php
+│   │   ├── Menu.php             # SoftDeletes
+│   │   ├── Transaction.php
+│   │   └── TransactionItem.php
+│   ├── Services/                # aturan bisnis + transaksi DB
+│   │   ├── OrderService.php
+│   │   ├── PaymentService.php
+│   │   └── ReportService.php
+│   └── Policies/                # otorisasi per peran
+│       └── TransactionPolicy.php
+├── database/
+│   ├── migrations/
+│   ├── seeders/
+│   └── factories/
+├── resources/js/                # React + TypeScript (frontend, Desainer)
+│   ├── layouts/
+│   ├── pages/                   # halaman per use case
+│   └── components/
+├── routes/web.php
+├── tests/
+│   ├── Feature/                 # via HTTP, pakai RefreshDatabase
+│   └── Unit/                    # service & kalkulasi
+├── docker/                      # Caddyfile + entrypoint.sh
+├── Dockerfile
+└── compose.yaml
+```
+
+> Catatan: `MenuController`, `OrderController`, dll. adalah satu file per use case.
+> Service hanya untuk use case yang memiliki aturan bisnis nyata (pesanan,
+> pembayaran, rekap); menu/riwayat yang sederhana cukup controller langsung ke
+> model, tetapi **tetap** lewat Form Request dan Policy.
+
+### Aturan lapisan (hukum yang tidak boleh dilanggar)
+
+| Lapisan | BOLEH | DILARANG |
+|---|---|---|
+| **Controller** | Menerima request, memanggil Service/Model, mengembalikan response/redirect Inertia | Menghitung total, menulis transaksi multi-tabel, menyusun query bisnis kompleks, mengakses `request()` di luar parameter |
+| **Form Request** | Memvalidasi bentuk & isi input, memberi pesan error Indonesia | Menulis ke database, memanggil Service, memuat logika bisnis |
+| **Service** | Menyimpan aturan bisnis, `DB::transaction`, kalkulasi (subtotal/total/rekap), transisi status | Menyentuh `request()` / `response()`, merender view, akses HTTP |
+| **Model** | Relasi, scope query, accessor sederhana, konfigurasi soft delete | Kalkulasi bisnis lintas entitas, transaksi, keputusan otorisasi |
+| **Policy** | Keputusan boleh/tidak berdasarkan peran | Logika bisnis, validasi data |
+| **View (React)** | Menampilkan page props, memicu form/aksi | Menghitung total, memutuskan status, logika bisnis apa pun |
+
+Ringkasan prinsip: **semua perhitungan uang dan keputusan bisnis terjadi di server
+(Service), tidak pernah di browser; akses dicek di Policy/Middleware, bukan
+disembunyikan di navigasi.**
+
+---
+
+## 3. Model data minimum
+
+*(detail kolom, tipe, constraint, dan index ada di `COMPACTION.md` §7)*
+
+```text
+users (1) ───── (N) transactions            [created_by]
+transactions (1) ── (N) transaction_items
+menus (1) ────── (N) transaction_items      [menu_id]
+```
+
+| Entitas | Data utama | Catatan |
+|---|---|---|
+| `users` | name, username (unik), password (hash), role | `role IN ('owner','pegawai')` |
+| `menus` | name, price, category, `deleted_at` | harga `integer` > 0; `category IN ('Makanan','Minuman')`; soft delete; unique parsial pada name |
+| `transactions` | code, table_number, transaction_date, total_amount, payment_status, created_by | `code` dari sequence `TRXnnn`; status default `Belum Lunas` |
+| `transaction_items` | transaction_id, menu_id, menu_name, unit_price, quantity, subtotal | snapshot nama & harga; `CHECK (subtotal = unit_price * quantity)` |
+
+Invarian kunci: harga/subtotal/total integer rupiah; `total_amount = Σ subtotal`;
+`transaction_date` dari `now() AT TIME ZONE 'Asia/Jakarta'`; kode transaksi dari
+sequence PostgreSQL (bukan `max(id)+1`); menu terpakai tidak boleh dihapus permanen.
+
+Sequence kode transaksi:
+
+```sql
+CREATE SEQUENCE transaction_code_seq START 1;
+-- dalam transaksi:
+SELECT 'TRX' || LPAD(nextval('transaction_code_seq')::text, 3, '0');
+```
+
+---
+
+## 4. Rencana implementasi bertahap (fase & task)
+
+Setiap fase selesai **beserta pengujiannya** sebelum lanjut ke fase berikutnya.
+Nomor fase mengikuti §21 `README.md` dan dipetakan ke jadwal proposal 12 minggu.
+
+> **Tanda tanggung jawab:** 🔵 = Programmer (non-frontend, ≤ 1 bulan),
+> 🟢 = Desainer (frontend), 🟡 = Analis, 🟣 = Ketua.
+
+### Fase 0 — Fondasi proyek *(Minggu 1–4, paralel dengan analisis)*
+
+- [ ] 🔵 Inisialisasi repo Git di **akar proyek** (`/home/rafa/Kuliah/rplbo`), bukan di `dokumen/`.
+- [ ] 🔵 Inisialisasi Laravel 12 + Inertia + adapter React + TypeScript (strict) + Tailwind + Vite.
+- [ ] 🔵 ESLint + Prettier untuk React/TypeScript.
+- [ ] 🔵 `.env.example` lengkap (tanpa nilai rahasia), `.gitignore`, `.nvmrc` (pin Node 26).
+- [ ] 🔵 `Dockerfile` multi-stage (FrankenPHP + build asset), `docker/Caddyfile`, `docker/entrypoint.sh`, `compose.yaml` (PostgreSQL lokal), `.dockerignore`.
+- [ ] 🔵 Route `/health` (cek koneksi DB).
+- [ ] 🟡 Dokumen kontrak data (page props & request/response per use case) — acuan bersama 🔵/🟢.
+- **Deliverable:** proyek jalan lokal (`composer`, `npm ci`, `npm run dev`), image Docker berhasil dibangun, `/health` OK.
+
+### Fase 1 — Skema data *(Minggu 5)*
+
+- [ ] 🔵 Migration `users`, `menus`, `transactions`, `transaction_items`.
+- [ ] 🔵 Constraint `CHECK`: `price > 0`, `quantity > 0`, `subtotal = unit_price*quantity`, `table_number > 0`, `category IN (...)`, `role IN (...)`, `payment_status IN (...)`.
+- [ ] 🔵 Sequence `transaction_code_seq` + unique index `transactions.code`.
+- [ ] 🔵 Index: `transactions (transaction_date, payment_status)`, `transaction_items (transaction_id)`, unique parsial `menus (name) WHERE deleted_at IS NULL`.
+- [ ] 🔵 Model: `User`, `Menu` (SoftDeletes), `Transaction`, `TransactionItem` + relasi.
+- [ ] 🔵 Seeder: akun Owner & Pegawai (password kuat untuk pengembangan), menu contoh (Nasi Goreng Rp15.000, Es Teh Rp5.000, Mie Goreng Rp17.000).
+- [ ] 🔵 Factory untuk testing.
+- **Deliverable:** `php artisan migrate --seed` sukses dari DB kosong.
+
+### Fase 2 — UC-01 Autentikasi & otorisasi *(Minggu 5–6)*
+
+- [ ] 🔵 `POST /login`, `POST /logout`; session cookie driver; regenerasi session setelah login.
+- [ ] 🔵 Middleware auth + role; redirect per role; route lintas role → `403`.
+- [ ] 🔵 Rate limit login (database store): 5 percobaan/menit per IP+username.
+- [ ] 🔵 Pesan error bahasa Indonesia (umum saat gagal: "Username atau password salah"; gangguan: "Proses login tidak dapat dilakukan untuk sementara waktu…").
+- [ ] 🟢 Halaman login (React): username, password, tombol Login.
+- [ ] 🔵 Tes: login Owner & Pegawai, field kosong, password salah, gangguan, akses tanpa login, akses lintas role.
+
+### Fase 3 — UC-02 Kelola data menu *(Minggu 6–7)*
+
+- [ ] 🔵 `GET /menus`, `POST /menus`, `GET /menus/:id/edit`, `PUT /menus/:id`, `DELETE /menus/:id`.
+- [ ] 🔵 Form Request: nama (trim, wajib, unik), harga (integer > 0), kategori (`Makanan`/`Minuman`).
+- [ ] 🔵 Soft delete + konfirmasi hapus di UI; menu terpakai transaksi tidak bisa dihapus permanen.
+- [ ] 🟢 UI: daftar menu, form tambah/ubah, tombol Batal, konfirmasi hapus.
+- [ ] 🔵 Tes: tambah, ubah, hapus, batal tambah/ubah/hapus, field kosong, kategori kosong, gagal simpan/hapus, akses Pegawai ditolak.
+
+### Fase 4 — UC-03 Pemesanan *(Minggu 7–8)*
+
+- [ ] 🔵 `GET /orders`, `POST /orders`, `PATCH /transactions/:id/table`.
+- [ ] 🔵 Kalkulasi **server-side**: subtotal = harga_satuan × jumlah; total = Σ subtotal (harga dari DB, bukan dari klien).
+- [ ] 🔵 Status awal `Belum Lunas`; kode transaksi dari sequence; nomor meja wajib (> 0).
+- [ ] 🔵 Validasi: menu tersedia & belum dihapus, jumlah > 0; snapshot nama & harga saat simpan.
+- [ ] 🔵 Perubahan nomor meja hanya untuk transaksi tersimpan, tanpa mengubah item/harga/total.
+- [ ] 🟢 UI kasir: daftar menu, jumlah, nomor meja, total tampil jelas, tombol Simpan/Batal; anti double-submit.
+- [ ] 🔵 Tes: satu item, banyak item, ubah jumlah, batal, ubah meja, jumlah 0/negatif, menu tak tersedia, meja kosong/0, gagal simpan, snapshot harga.
+
+### Fase 5 — UC-04 Status pembayaran *(Minggu 8)*
+
+- [ ] 🔵 `GET /payments`, `PATCH /transactions/:id/payment`.
+- [ ] 🔵 Daftar transaksi + status; detail; ubah status ke `Lunas` hanya jika pembayaran diterima & dikonfirmasi.
+- [ ] 🔵 Transisi satu arah `Belum Lunas → Lunas` (pembalikan belum termasuk lingkup — lihat keputusan terbuka).
+- [ ] 🔵 Penanganan kegagalan: status sebelumnya dipertahankan.
+- [ ] 🟢 UI daftar + detail + aksi ubah status.
+- [ ] 🔵 Tes: ubah ke Lunas, batal, transaksi tidak ditemukan, gagal simpan, tetap Belum Lunas, akses Owner ditolak, status tercermin di riwayat & rekap.
+
+### Fase 6 — UC-05 Riwayat transaksi *(Minggu 8–9)*
+
+- [ ] 🔵 `GET /transactions`, `GET /transactions/:id`.
+- [ ] 🔵 Daftar (tabel) + detail (menu, jumlah, nomor meja, total, status); empty state "Belum terdapat riwayat transaksi".
+- [ ] 🔵 Baca-saja; filter tanggal opsional (DK-09).
+- [ ] 🟢 UI daftar + detail + empty state.
+- [ ] 🔵 Tes: daftar berisi data, detail, kosong, gagal ambil, akses Owner & Pegawai, status terbaru, data tidak berubah saat dibuka.
+
+### Fase 7 — UC-06 Rekapitulasi pendapatan *(Minggu 9)*
+
+- [ ] 🔵 `GET /reports/daily` (hanya Owner).
+- [ ] 🔵 Agregasi per `transaction_date` hari berjalan WIB; tiga nilai: Total Nilai Transaksi, Total Lunas, Total Belum Lunas.
+- [ ] 🔵 Zero state: tiga nilai `Rp0` bila belum ada transaksi hari ini.
+- [ ] 🔵 Label UI sesuai DK-10; format rupiah `Rp15.000` tanpa desimal.
+- [ ] 🟢 UI kartu/ringkasan tiga nilai + empty state.
+- [ ] 🔵 Tes: campuran (95.000/70.000/25.000), hanya Lunas, hanya Belum Lunas, kosong, transaksi tanggal lain tidak ikut, gagal ambil, gagal hitung, akses Pegawai ditolak, batas pergantian hari WIB.
+
+### Fase 8 — Pengerasan (hardening) *(Minggu 9–10)*
+
+- [ ] 🔵 Atomicity semua operasi multi-tabel (`DB::transaction`); tidak ada data parsial.
+- [ ] 🔵 Constraint DB sebagai pertahanan terakhir (sudah di Fase 1) + idempotensi simpan.
+- [ ] 🔵 Konsistensi pesan error & umpan balik sukses/gagal.
+- [ ] 🔵 Security headers, CSRF, escaping, no stack trace/query ke pengguna.
+- [ ] 🔵 Tes beban ringan: kode transaksi unik saat request bersamaan; pool ≤ 10 koneksi.
+- **Deliverable:** seluruh `composer test`, `npm run lint`, `npm run typecheck`, `php artisan test` lulus.
+
+### Fase 9 — Infrastruktur Azure *(Minggu 10–11)*
+
+- [ ] 🔵 Resource group, ACR Basic, App Service plan B1, web app (container), managed identity `AcrPull`.
+- [ ] 🔵 PostgreSQL Flexible Server B1ms (PostgreSQL 17, 32 GiB, autogrow, backup 14 hari), database `eldu_saji`.
+- [ ] 🔵 Firewall allowlist: outbound IP App Service + IP pengembang (bukan "any Azure service").
+- [ ] 🔵 App settings (`WEBSITES_PORT=8080`, `APP_ENV`, `APP_KEY`, `DB_*`, `DB_SSLMODE=require`, `SESSION_DRIVER=cookie`, `CACHE_STORE=database`), `TZ=Asia/Jakarta`.
+- [ ] 🔵 HTTPS only + health check `/health`.
+- [ ] 🔵 Tags wajib: `project`, `environment`, `owner`, `cost-center`, `managed-by`.
+- **Deliverable:** `https://<app>/health` OK, login berfungsi di produksi.
+
+### Fase 10 — CI/CD *(Minggu 11)*
+
+- [ ] 🔵 GitHub Actions OIDC (federated credential), izin minimum `AcrPush` + `Website Contributor`.
+- [ ] 🔵 Workflow: lint + typecheck + test (PostgreSQL service container) → docker build → push ACR (tag = commit SHA) → `azure/webapps-deploy`.
+- [ ] 🔵 Rollback terdokumentasi (tunjuk tag image commit sebelumnya; `migrate:rollback`).
+- **Deliverable:** push ke `main` memicu test & deploy otomatis.
+
+### Fase 11 — Serah terima *(Minggu 12)*
+
+- [ ] 🟣 Panduan penggunaan Owner & Pegawai (data uji, kredensial dev).
+- [ ] 🟣 Laporan pelaksanaan + hasil pengujian fungsionalitas.
+- [ ] 🟣 Demo; changelog operasional (app settings, firewall, versi image).
+
+---
+
+## 5. Peta pengujian minimum (per use case)
+
+| Use case | Basic | Alt | Exception | Wajib uji (contoh) |
+|---|---|---:|---:|---|
+| UC-01 | 1 | 0 | 3 | login Owner & Pegawai, field kosong, kredensial salah, gangguan, akses tanpa login, lintas role |
+| UC-02 | 3 | 2 | 2 | tambah/ubah/hapus/batal, field kosong, kategori kosong, gagal simpan/hapus, Pegawai ditolak |
+| UC-03 | 1 | 3 | 2 | total 40.000→25.000, batal, ubah meja 5→8, jumlah 0, gagal simpan, perhitungan server |
+| UC-04 | 1 | 2 | 2 | ubah Lunas, batal, transaksi tak ada, gagal simpan, tetap Belum Lunas |
+| UC-05 | 1 | 1 | 1 | daftar, detail, kosong, gagal ambil, status terbaru |
+| UC-06 | 1 | 1 | 2 | 95.000/70.000/25.000, kosong (3×Rp0), transaksi tanggal lain, gagal ambil/hitung |
+| **Total** | **8** | **9** | **12** | PostgreSQL (bukan SQLite), DB uji terpisah, reset via migration+seeder |
+
+---
+
+## 6. Jadwal & milestone (pemetaan ke proposal 12 minggu)
+
+> **Kunci:** semua pekerjaan 🔵 Programmer (non-frontend) dipadatkan ke **Minggu 1–4**
+> (sprint backend), sementara 🟢 Desainer mengerjakan frontend paralel di Minggu 5–8.
+> Angka fase di bawah adalah target **selesai**, bukan mulai; use case yang datanya
+> independen dikerjakan paralel dalam sprint.
+
+| Minggu | 🔵 Programmer (non-frontend) | 🟢 Desainer (frontend) | 🟡/🟣 Lainnya |
+|---|---|---|---|
+| 1 | Fase 0 fondasi (repo, Laravel+Inertia+TS, Docker, `/health`) | — | Analis: kebutuhan & kontrak data |
+| 2 | Fase 1 skema data (migration, constraint, seeder) + mulai Fase 2 auth | — | Analis: validasi kontrak data |
+| 3 | Fase 2 auth selesai; Fase 3 menu + Fase 4 pesanan (paralel) | — | Ketua: koordinasi owner |
+| 4 | Fase 5 pembayaran + Fase 6 riwayat + Fase 7 rekap; Fase 8 pengerasan | — | Analis: review skenario uji |
+| 5 | *Buffer* bugfix backend + pengujian menyeluruh | Fase 2–4 UI (login, menu, kasir) | — |
+| 6–7 | *Buffer* (jika mepet: selesaikan tes flow wajib) | Fase 5–6 UI (pembayaran, riwayat) | — |
+| 8 | *(opsional)* dampingi integrasi frontend↔backend | Fase 7 UI (rekap) + polish | — |
+| 9–10 | *(opsional)* Fase 9 Azure + Fase 10 CI/CD (jika belum di Minggu 1–4) | Uji UI menyeluruh | Programmer+Analis: uji fungsi & perbaikan |
+| 11–12 | — | — | Ketua+anggota: serah terima, panduan, laporan, demo |
+
+**Milestone kunci:**
+1. **(Akhir Minggu 4)** Seluruh backend + basis data + pengujian inti selesai;
+   ke-6 use case berfungsi end-to-end lewat kontrak API/Inertia (frontend
+   menyusul).
+2. **(Akhir Minggu 8)** Frontend terhubung penuh dengan backend; aplikasi utuh.
+3. **(Akhir Minggu 10)** Deploy produksi via HTTPS + `/health` sehat + CI/CD jalan.
+4. **(Minggu 12)** Serah terima + dokumentasi + demo.
+
+> **Fallback bila backend mepet dari 4 minggu:** prioritas selesaikan dengan urutan
+> Fase 1 → 2 → 4 → 5 → 7 → 3 → 6 (skema data → auth → pesanan → pembayaran →
+> rekap → menu → riwayat). Menu dan riwayat adalah CRUD paling sederhana sehingga
+> bisa digeser paling akhir bila waktu terbatas, karena tidak menghambat use case lain.
+
+---
+
+## 7. Risiko & keputusan terbuka
+
+Keputusan bisnis yang **belum final** (dari `COMPACTION.md` §13) dan perlu
+dikonfirmasi ke owner/pemangku kepentingan sebelum dianggap final. Implementasi
+sementara mengikuti DK yang telah dicatat:
+
+1. Apakah status `Lunas` boleh dikembalikan ke `Belum Lunas` untuk koreksi? *(DK-07: satu arah untuk MVP)*
+2. Apakah riwayat difilter per hari secara default atau menampilkan semua? *(DK-09: tampilkan semua + filter opsional)*
+3. Apakah kategori menu perlu bisa ditambah Owner, atau tetap dua nilai? *(DK-02: `Makanan`/`Minuman`)*
+4. Apakah nomor meja perlu master meja + deteksi bentrok? *(DK-05: integer positif, tanpa master)*
+5. Apakah diperlukan cetak struk / ekspor laporan? *(di luar lingkup MVP)*
+6. Apakah pembayaran QR perlu dicatat metode/metadata-nya? *(di luar lingkup MVP)*
+
+Risiko teknis utama:
+
+| Risiko | Mitigasi |
+|---|---|
+| **Anggaran Programmer hanya 4 minggu** | Fokus ketat ke backend; frontend Desainer paralel; urutan fallback §6; kontrak data sejak awal |
+| Batas koneksi PostgreSQL B1ms (35 user/50 total) | Pool ≤ 10; tanpa Redis; indeks yang tepat |
+| B1 tanpa deployment slot (downtime singkat tiap deploy) | Deploy di luar jam sibuk; tag image per commit untuk rollback cepat |
+| SSL database Azure gagal verifikasi sertifikat | CA bundle resmi + `ssl.ca`; jangan nonaktifkan verifikasi di produksi |
+| Inkonsistensi struktur `.ts` di README §11 | Pakai konvensi Laravel standar (lihat §2 catatan) |
+
+---
+
+## 8. Definition of Done (fitur dianggap selesai)
+
+- [ ] Perilaku sesuai use case specification + scenario terkait.
+- [ ] Hak akses role diperiksa di server (lintas role → `403`).
+- [ ] Validasi Form Request + pesan error bahasa Indonesia lengkap.
+- [ ] Basic, alternative, dan exception flow punya pengujian.
+- [ ] Perhitungan uang (integer rupiah) dan total diuji.
+- [ ] Tidak ada data parsial saat kegagalan.
+- [ ] Tidak ada kredensial/data sensitif di repositori.
+- [ ] Tampilan bahasa Indonesia + format rupiah konsisten; label status `Lunas`/`Belum Lunas`.
+- [ ] Migration & seeder jalan dari database kosong.
+- [ ] `composer test`, `npm run lint`, `npm run typecheck` lulus.
+- [ ] Image Docker dibangun & jalan lokal.
+- [ ] `/health` sehat; deploy App Service via HTTPS berhasil.
+- [ ] Dokumentasi diperbarui bila perilaku berubah; PR direview sebelum merge.
+
+---
+
+## 9. Checklist awal sebelum coding
+
+- [ ] Baca `COMPACTION.md` dan enam use case terkait.
+- [ ] Repositori Git di akar proyek.
+- [ ] Install Node 26 dan Docker.
+- [ ] `npm ci` dan `docker compose up -d db`.
+- [ ] Salin `.env.example` → `.env`, isi `APP_KEY`.
+- [ ] Migration + seeder; akun Owner/Pegawai dev (password kuat).
+- [ ] Zona waktu `Asia/Jakarta`.
+- [ ] `composer test`, `npm run lint`, `npm run typecheck`, `php artisan test`.
+- [ ] Build image + jalankan container lokal.
+- [ ] Siapkan resource Azure (§9 README), konfigurasi OIDC + workflow deploy.
+- [ ] Catat keputusan terbuka yang belum disepakati.
