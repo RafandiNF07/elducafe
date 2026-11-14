@@ -302,14 +302,20 @@ Nomor fase mengikuti §21 `README.md` dan dipetakan ke jadwal proposal 12 minggu
 
 ### Fase 1 — Skema data *(Minggu 5)*
 
-- [ ] 🔵 Migration `users`, `menus`, `transactions`, `transaction_items`.
-- [ ] 🔵 Constraint `CHECK`: `price > 0`, `quantity > 0`, `subtotal = unit_price*quantity`, `table_number > 0`, `category IN (...)`, `role IN (...)`, `payment_status IN (...)`.
-- [ ] 🔵 Sequence `transaction_code_seq` + unique index `transactions.code`.
-- [ ] 🔵 Index: `transactions (transaction_date, payment_status)`, `transaction_items (transaction_id)`, unique parsial `menus (name) WHERE deleted_at IS NULL`.
-- [ ] 🔵 Model: `User`, `Menu` (SoftDeletes), `Transaction`, `TransactionItem` + relasi.
-- [ ] 🔵 Seeder: akun Owner & Pegawai (password kuat untuk pengembangan), menu contoh (Nasi Goreng Rp15.000, Es Teh Rp5.000, Mie Goreng Rp17.000).
-- [ ] 🔵 Factory untuk testing.
+- [x] 🔵 Migration `users`, `menus`, `transactions`, `transaction_items`.
+- [x] 🔵 Constraint `CHECK`: `price > 0`, `quantity > 0`, `subtotal = unit_price*quantity`, `table_number > 0`, `category IN (...)`, `role IN (...)`, `payment_status IN (...)`.
+- [x] 🔵 Sequence `transaction_code_seq` + unique index `transactions.code`.
+- [x] 🔵 Index: `transactions (transaction_date, payment_status)`, `transaction_items (transaction_id)`, unique parsial `menus (name) WHERE deleted_at IS NULL`.
+- [x] 🔵 Model: `User`, `Menu` (SoftDeletes), `Transaction`, `TransactionItem` + relasi.
+- [x] 🔵 Seeder: akun Owner & Pegawai (password kuat untuk pengembangan), menu contoh (Nasi Goreng Rp15.000, Es Teh Rp5.000, Mie Goreng Rp17.000).
+- [x] 🔵 Factory untuk testing.
 - **Deliverable:** `php artisan migrate --seed` sukses dari DB kosong.
+
+> **Status Fase 1 (14 November 2026):** selesai dan sudah di-merge ke `main`
+> (PR #2). Verifikasi: `composer test` 38 lulus, migration + seeder berjalan dari
+> database kosong, `/health` dan image Docker terverifikasi. Perubahan lanjutan
+> (deskripsi/foto menu dan audit status pembayaran) dikerjakan pada Fase 3 dan
+> Fase 5.
 
 ### Fase 2 — UC-01 Autentikasi & otorisasi *(Minggu 5–6)*
 
@@ -323,10 +329,12 @@ Nomor fase mengikuti §21 `README.md` dan dipetakan ke jadwal proposal 12 minggu
 ### Fase 3 — UC-02 Kelola data menu *(Minggu 6–7)*
 
 - [ ] 🔵 `GET /menus`, `POST /menus`, `GET /menus/:id/edit`, `PUT /menus/:id`, `DELETE /menus/:id`.
-- [ ] 🔵 Form Request: nama (trim, wajib, unik), harga (integer > 0), kategori (`Makanan`/`Minuman`).
+- [ ] 🔵 Migration tambahan: `menus.description` (text, nullable) + `menus.image_path` (string, nullable) — lihat K-02/K-03.
+- [ ] 🔵 Form Request: nama (trim, wajib, unik), harga (integer > 0), kategori (`Makanan`/`Minuman`), deskripsi (opsional, maks. 500), gambar (opsional, jpg/jpeg/png/webp, maks. 2 MB).
+- [ ] 🔵 Upload gambar ke disk `MENU_IMAGE_DISK` (lokal `public`, produksi `azure`); hapus berkas lama saat gambar diganti; fallback emoji bila `image_path` kosong atau gagal dimuat.
 - [ ] 🔵 Soft delete + konfirmasi hapus di UI; menu terpakai transaksi tidak bisa dihapus permanen.
 - [ ] 🟢 UI: daftar menu, form tambah/ubah, tombol Batal, konfirmasi hapus.
-- [ ] 🔵 Tes: tambah, ubah, hapus, batal tambah/ubah/hapus, field kosong, kategori kosong, gagal simpan/hapus, akses Pegawai ditolak.
+- [ ] 🔵 Tes: tambah, ubah, hapus, batal tambah/ubah/hapus, field kosong, kategori kosong, gagal simpan/hapus, akses Pegawai ditolak, upload gambar valid/invalid, fallback tanpa gambar.
 
 ### Fase 4 — UC-03 Pemesanan *(Minggu 7–8)*
 
@@ -341,11 +349,13 @@ Nomor fase mengikuti §21 `README.md` dan dipetakan ke jadwal proposal 12 minggu
 ### Fase 5 — UC-04 Status pembayaran *(Minggu 8)*
 
 - [ ] 🔵 `GET /payments`, `PATCH /transactions/:id/payment`.
-- [ ] 🔵 Daftar transaksi + status; detail; ubah status ke `Lunas` hanya jika pembayaran diterima & dikonfirmasi.
-- [ ] 🔵 Transisi satu arah `Belum Lunas → Lunas` (pembalikan belum termasuk lingkup — lihat keputusan terbuka).
-- [ ] 🔵 Penanganan kegagalan: status sebelumnya dipertahankan.
-- [ ] 🟢 UI daftar + detail + aksi ubah status.
-- [ ] 🔵 Tes: ubah ke Lunas, batal, transaksi tidak ditemukan, gagal simpan, tetap Belum Lunas, akses Owner ditolak, status tercermin di riwayat & rekap.
+- [ ] 🔵 Daftar transaksi + status; detail; ubah status dengan konfirmasi (K-01).
+- [ ] 🔵 Transisi **dua arah** `Belum Lunas ↔ Lunas` dengan alasan wajib dan audit `payment_status_histories` (dari, ke, alasan, pelaku, waktu).
+- [ ] 🔵 Migration `payment_status_histories` + relasi model; simpan riwayat dalam `DB::transaction` yang sama dengan perubahan status.
+- [ ] 🔵 Tolak perubahan tanpa alasan (minimal 5 karakter) dan tolak perubahan ke status yang sama.
+- [ ] 🔵 Penanganan kegagalan: status dan baris audit tidak berubah parsial.
+- [ ] 🟢 UI daftar + detail + modal konfirmasi dengan kolom alasan.
+- [ ] 🔵 Tes: Belum Lunas→Lunas, Lunas→Belum Lunas, alasan kosong, perubahan ke status yang sama, audit tercatat (dari/ke/alasan/pelaku), gagal simpan tidak parsial, transaksi tidak ditemukan, akses Owner ditolak, status tercermin di riwayat & rekap.
 
 ### Fase 6 — UC-05 Riwayat transaksi *(Minggu 8–9)*
 
@@ -378,7 +388,9 @@ Nomor fase mengikuti §21 `README.md` dan dipetakan ke jadwal proposal 12 minggu
 - [ ] 🔵 Resource group, ACR Basic, App Service plan B1, web app (container), managed identity `AcrPull`.
 - [ ] 🔵 PostgreSQL Flexible Server B1ms (PostgreSQL 17, 32 GiB, autogrow, backup 14 hari), database `eldu_saji`.
 - [ ] 🔵 Firewall allowlist: outbound IP App Service + IP pengembang (bukan "any Azure service").
-- [ ] 🔵 App settings (`WEBSITES_PORT=8080`, `APP_ENV`, `APP_KEY`, `DB_*`, `DB_SSLMODE=require`, `SESSION_DRIVER=cookie`, `CACHE_STORE=database`), `TZ=Asia/Jakarta`.
+- [ ] 🔵 App settings (`WEBSITES_PORT=8080`, `APP_ENV`, `APP_KEY`, `DB_*`, `DB_SSLMODE=require`, `SESSION_DRIVER=cookie`, `CACHE_STORE=database`, `MENU_IMAGE_DISK=azure`), `TZ=Asia/Jakarta`.
+- [ ] 🔵 Storage Account (LRS) + container foto menu; kredensial masuk App Settings (`AZURE_STORAGE_NAME`, `AZURE_STORAGE_KEY`, `AZURE_STORAGE_CONTAINER`) — lihat K-03.
+- [ ] 🔵 Verifikasi foto menu tetap ada setelah restart/deploy App Service (persistensi Blob).
 - [ ] 🔵 HTTPS only + health check `/health`.
 - [ ] 🔵 Tags wajib: `project`, `environment`, `owner`, `cost-center`, `managed-by`.
 - **Deliverable:** `https://<app>/health` OK, login berfungsi di produksi.
@@ -405,10 +417,10 @@ Nomor fase mengikuti §21 `README.md` dan dipetakan ke jadwal proposal 12 minggu
 | UC-01 | 1 | 0 | 3 | login Owner & Pegawai, field kosong, kredensial salah, gangguan, akses tanpa login, lintas role |
 | UC-02 | 3 | 2 | 2 | tambah/ubah/hapus/batal, field kosong, kategori kosong, gagal simpan/hapus, Pegawai ditolak |
 | UC-03 | 1 | 3 | 2 | total 40.000→25.000, batal, ubah meja 5→8, jumlah 0, gagal simpan, perhitungan server |
-| UC-04 | 1 | 2 | 2 | ubah Lunas, batal, transaksi tak ada, gagal simpan, tetap Belum Lunas |
+| UC-04 | 2 | 2 | 3 | ubah ke Lunas, balik ke Belum Lunas, batal, belum diterima, alasan kosong, audit tercatat, transaksi tak ada, gagal simpan |
 | UC-05 | 1 | 1 | 1 | daftar, detail, kosong, gagal ambil, status terbaru |
 | UC-06 | 1 | 1 | 2 | 95.000/70.000/25.000, kosong (3×Rp0), transaksi tanggal lain, gagal ambil/hitung |
-| **Total** | **8** | **9** | **12** | PostgreSQL (bukan SQLite), DB uji terpisah, reset via migration+seeder |
+| **Total** | **9** | **9** | **13** | PostgreSQL (bukan SQLite), DB uji terpisah, reset via migration+seeder |
 
 ---
 
@@ -450,14 +462,40 @@ Nomor fase mengikuti §21 `README.md` dan dipetakan ke jadwal proposal 12 minggu
 
 Keputusan bisnis yang **belum final** (dari `COMPACTION.md` §13) dan perlu
 dikonfirmasi ke owner/pemangku kepentingan sebelum dianggap final. Implementasi
-sementara mengikuti DK yang telah dicatat:
+sementara mengikuti DK yang telah dicatat.
 
-1. Apakah status `Lunas` boleh dikembalikan ke `Belum Lunas` untuk koreksi? *(DK-07: satu arah untuk MVP)*
-2. Apakah riwayat difilter per hari secara default atau menampilkan semua? *(DK-09: tampilkan semua + filter opsional)*
-3. Apakah kategori menu perlu bisa ditambah Owner, atau tetap dua nilai? *(DK-02: `Makanan`/`Minuman`)*
-4. Apakah nomor meja perlu master meja + deteksi bentrok? *(DK-05: integer positif, tanpa master)*
-5. Apakah diperlukan cetak struk / ekspor laporan? *(di luar lingkup MVP)*
-6. Apakah pembayaran QR perlu dicatat metode/metadata-nya? *(di luar lingkup MVP)*
+### 7.1 Keputusan yang sudah disepakati (14 November 2026)
+
+| ID | Topik | Keputusan | Catatan |
+|---|---|---|---|
+| K-01 | Pembalikan status pembayaran | **Dua arah dengan audit dan alasan** | `Belum Lunas ↔ Lunas` diizinkan bagi Pegawai dengan konfirmasi, alasan wajib, dan riwayat tersimpan di `payment_status_histories` (dari, ke, alasan, pelaku, waktu). Konsisten dengan proposal §2 butir 3, §3 huruf e, §5 butir iii, dan prototipe. BR-15 dan UC-04 diperbarui; rekap tetap memakai status terbaru (BR-17) dan setiap perubahan dapat ditelusuri. |
+| K-02 | Deskripsi & foto menu | **Ditambahkan** sebagai ekstensi di luar proposal | `menus.description` (text, nullable) dan `menus.image_path` (string, nullable). BR-04 tetap terpenuhi karena nama/harga/kategori wajib. |
+| K-03 | Penyimpanan foto menu | **Azure Blob Storage** di produksi | Disk `azure`; lokal memakai disk `public` lewat `MENU_IMAGE_DISK`. Butuh Storage Account pada Fase 9. |
+| K-04 | Identitas login | **Username + password** | Tidak ada kolom email. |
+| K-05 | Tab role di halaman login | **Divalidasi di server** | Tab `owner` hanya menerima akun owner, tab `pegawai` hanya pegawai. Pesan gagal tetap umum. |
+| K-06 | "Lupa PIN" | **Tampilan saja, non-aktif** | Tidak ada route reset password di MVP. |
+| K-07 | "Ingat perangkat ini" | **Diizinkan** | Memakai `remember_token` yang sudah ada; bukan use case baru. |
+| K-08 | Grafik penjualan 7 hari | **Opsional, di luar DoD** | Tidak ada di proposal/UC-06. Bila dikerjakan: agregasi 7 hari + bar CSS tanpa library. |
+| K-09 | Waktu transaksi | **Dari `created_at` (WIB)** | `transaction_date` tetap tanggal; tidak perlu kolom jam baru. |
+
+> **Catatan konflik dokumen (diselesaikan):** Proposal §2 butir 3, §3 huruf e,
+> dan §5 butir iii menyebut pengaturan status menjadi "Lunas" atau "Belum Lunas",
+> sedangkan UC-04 hanya mendefinisikan transisi ke `Lunas`. K-01 memutuskan
+> transisi **dua arah** dengan audit dan alasan wajib, sehingga proposal dan
+> prototipe terpenuhi tanpa kehilangan jejak perubahan.
+
+> **Prioritas acuan:** proposal dan use case specification/scenario adalah acuan
+> tertinggi, disusul dokumen instruksi (`README.md`, `COMPACTION.md`, `PLAN.md`).
+> K-02, K-03, K-05, K-06, K-07, dan K-08 adalah ekstensi yang disetujui secara
+> sadar, bukan bagian dari dokumen proposal.
+
+### 7.2 Keputusan yang masih terbuka
+
+1. Apakah riwayat difilter per hari secara default atau menampilkan semua? *(DK-09: tampilkan semua + filter opsional)*
+2. Apakah kategori menu perlu bisa ditambah Owner, atau tetap dua nilai? *(DK-02: `Makanan`/`Minuman`)*
+3. Apakah nomor meja perlu master meja + deteksi bentrok? *(DK-05: integer positif, tanpa master)*
+4. Apakah diperlukan cetak struk / ekspor laporan? *(di luar lingkup MVP)*
+5. Apakah pembayaran QR perlu dicatat metode/metadata-nya? *(di luar lingkup MVP)*
 
 Risiko teknis utama:
 
