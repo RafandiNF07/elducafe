@@ -26,20 +26,30 @@ class UserFactory extends Factory
     {
         return [
             'name' => fake()->name(),
-            'email' => fake()->unique()->safeEmail(),
-            'email_verified_at' => now(),
+            'username' => Str::lower(fake()->unique()->userName()),
             'password' => static::$password ??= Hash::make('password'),
+            'role' => User::ROLE_PEGAWAI,
             'remember_token' => Str::random(10),
         ];
     }
 
     /**
-     * Indicate that the model's email address should be unverified.
+     * Indicate that the user is an owner.
      */
-    public function unverified(): static
+    public function owner(): static
     {
         return $this->state(fn (array $attributes) => [
-            'email_verified_at' => null,
+            'role' => User::ROLE_OWNER,
+        ]);
+    }
+
+    /**
+     * Indicate that the user is an employee.
+     */
+    public function pegawai(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => User::ROLE_PEGAWAI,
         ]);
     }
 }
