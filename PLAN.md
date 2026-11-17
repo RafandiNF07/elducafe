@@ -320,12 +320,18 @@ Nomor fase mengikuti §21 `README.md` dan dipetakan ke jadwal proposal 12 minggu
 
 ### Fase 2 — UC-01 Autentikasi & otorisasi *(Minggu 5–6)*
 
-- [ ] 🔵 `POST /login`, `POST /logout`; session cookie driver; regenerasi session setelah login.
-- [ ] 🔵 Middleware auth + role; redirect per role; route lintas role → `403`.
-- [ ] 🔵 Rate limit login (database store): 5 percobaan/menit per IP+username.
-- [ ] 🔵 Pesan error bahasa Indonesia (umum saat gagal: "Username atau password salah"; gangguan: "Proses login tidak dapat dilakukan untuk sementara waktu…").
-- [ ] 🟢 Halaman login (React): username, password, tombol Login.
-- [ ] 🔵 Tes: login Owner & Pegawai, field kosong, password salah, gangguan, akses tanpa login, akses lintas role.
+- [x] 🔵 `POST /login`, `POST /logout`; session cookie driver; regenerasi session setelah login.
+- [x] 🔵 Middleware auth + role; redirect per role; route lintas role → `403`.
+- [x] 🔵 Rate limit login (database store): 5 percobaan/menit per IP+username.
+- [x] 🔵 Pesan error bahasa Indonesia (umum saat gagal: "Username atau password salah"; gangguan: "Proses login tidak dapat dilakukan untuk sementara waktu…").
+- [x] 🟢 Halaman login (React): username, password, tombol Login.
+- [x] 🔵 Tes: login Owner & Pegawai, field kosong, password salah, gangguan, akses tanpa login, akses lintas role.
+
+> **Status Fase 2 (16 November 2026):** selesai. UC-01 sudah tersedia melalui
+> Inertia dengan login berbasis username + role, logout yang menginvalidasi sesi,
+> middleware akses server-side, rate limit 5 percobaan/menit per IP+username,
+> placeholder halaman tujuan, dan 25 test case (124 assertions) yang berjalan
+> pada PostgreSQL.
 
 ### Fase 3 — UC-02 Kelola data menu *(Minggu 6–7)*
 

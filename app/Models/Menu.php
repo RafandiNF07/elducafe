@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Storage;
 
 class Menu extends Model
 {
@@ -26,6 +27,8 @@ class Menu extends Model
         'name',
         'price',
         'category',
+        'description',
+        'image_path',
     ];
 
     /**
@@ -41,10 +44,27 @@ class Menu extends Model
     }
 
     /**
+     * URL gambar menu, atau null bila tidak ada foto.
+     */
+    public function imageUrl(): ?string
+    {
+        if ($this->image_path === null) {
+            return null;
+        }
+
+        return Storage::disk('menu_image')->url($this->image_path);
+    }
+
+    /**
      * @return HasMany<TransactionItem, $this>
      */
     public function transactionItems(): HasMany
     {
         return $this->hasMany(TransactionItem::class);
+    }
+
+    public function isUsedInTransactions(): bool
+    {
+        return $this->transactionItems()->exists();
     }
 }
