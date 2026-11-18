@@ -1,6 +1,8 @@
 import { Head, Link, router } from '@inertiajs/react';
+import { X } from 'lucide-react';
 import { useState } from 'react';
-import AppNav from '../components/AppNav';
+import AppShell from '../components/AppShell';
+import FlashToast from '../components/FlashToast';
 import type { PaginationLink, TransactionsPageProps } from '../types';
 
 const formatRupiah = (value: number): string =>
@@ -22,18 +24,21 @@ const formatDateTime = (value: string): string =>
         minute: '2-digit',
     });
 
-const statusBadgeClass = (status: string): string =>
-    status === 'Lunas'
-        ? 'rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800'
-        : 'rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800';
-
 const paginationLabel = (link: PaginationLink): string =>
     link.label
         .replace('&laquo; Previous', 'Sebelumnya')
         .replace('Next &raquo;', 'Berikutnya');
 
-export default function Transactions({ auth, flash, transactions, filterDate, selected, loadError }: TransactionsPageProps) {
+export default function Transactions({
+    auth,
+    flash,
+    transactions,
+    filterDate,
+    selected,
+    loadError,
+}: TransactionsPageProps) {
     const [dateInput, setDateInput] = useState(filterDate ?? '');
+    const isOwner = auth.user?.role === 'owner';
 
     const applyFilter = () => {
         router.get(
@@ -59,259 +64,370 @@ export default function Transactions({ auth, flash, transactions, filterDate, se
     const detailHref = (id: number): string =>
         filterDate ? `/transactions/${id}?date=${encodeURIComponent(filterDate)}` : `/transactions/${id}`;
 
+    const rows = transactions?.data ?? [];
+
+    const detailPanel = selected && (
+        <div className={isOwner ? 'owner-rwt-detail' : 'rwt-detail'}>
+            <div className="rwt-detail-header">
+                <h3>{selected.code}</h3>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span
+                        className={`badge ${
+                            selected.payment_status === 'Lunas' ? 'badge-green' : 'badge-orange'
+                        }`}
+                    >
+                        {selected.payment_status}
+                    </span>
+                    <button
+                        type="button"
+                        onClick={closeDetail}
+                        aria-label="Tutup detail"
+                        style={{
+                            border: 'none',
+                            background: 'none',
+                            cursor: 'pointer',
+                            color: 'var(--gray-500)',
+                            display: 'flex',
+                            alignItems: 'center',
+                        }}
+                    >
+                        <X size={18} />
+                    </button>
+                </div>
+            </div>
+
+            <div className="rwt-detail-meja">
+                Meja {selected.table_number} · {formatDate(selected.transaction_date)}
+            </div>
+
+            <div style={{ fontSize: 12, color: 'var(--gray-500)', marginBottom: 14 }}>
+                {selected.creator ? `Dicatat oleh ${selected.creator}` : 'Pembuat tidak tercatat'} ·{' '}
+                {formatDateTime(selected.created_at)}
+            </div>
+
+            <div className="rwt-items">
+                {selected.items.map((item) => (
+                    <div key={item.id} className="rwt-item">
+                        <div className="rwt-item-left">
+                            <div className="ri-name">{item.menu_name}</div>
+                            <div className="ri-qty">
+                                {item.quantity} x {formatRupiah(item.unit_price)}
+                            </div>
+                        </div>
+                        <div className="rwt-item-price">{formatRupiah(item.subtotal)}</div>
+                    </div>
+                ))}
+            </div>
+
+            <div className="rwt-total-row">
+                <span className="rwt-total-label">Total harga</span>
+                <span className="rwt-total-amount">{formatRupiah(selected.total_amount)}</span>
+            </div>
+        </div>
+    );
+
     return (
         <>
             <Head title="Riwayat Transaksi | ELDU-SAJI" />
 
-            <main className="min-h-screen bg-slate-100 p-4 sm:p-6">
-                <section className="mx-auto flex max-w-6xl flex-col gap-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:rounded-3xl sm:p-8">
-                    {auth.user && <AppNav user={auth.user} />}
+            {auth.user && (
+                <AppShell user={auth.user} active="riwayat">
+                    {isOwner ? (
+                        <div id="riwayat-owner-page">
+                            <div className="page-header" style={{ marginBottom: 16 }}>
+                                <h1>Riwayat Transaksi</h1>
+                                <p>Daftar seluruh transaksi yang tersimpan di sistem ELDU-SAJI.</p>
+                            </div>
 
-                    <div>
-                        <p className="text-sm font-semibold text-emerald-700">Halo, {auth.user?.name}</p>
-                        <h1 className="mt-2 text-2xl font-bold text-slate-950 sm:text-3xl">Riwayat Transaksi</h1>
-                        <p className="mt-2 text-sm text-slate-500">
-                            Daftar transaksi tersimpan beserta status pembayaran terbaru. Halaman ini bersifat baca-saja.
-                        </p>
-                    </div>
+                            <div
+                                className="card"
+                                style={{
+                                    display: 'flex',
+                                    flexWrap: 'wrap',
+                                    alignItems: 'flex-end',
+                                    gap: 10,
+                                    marginBottom: 16,
+                                }}
+                            >
+                                <div>
+                                    <label
+                                        htmlFor="history-date"
+                                        style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}
+                                    >
+                                        Filter Tanggal (opsional)
+                                    </label>
+                                    <input
+                                        id="history-date"
+                                        className="table-input"
+                                        type="date"
+                                        value={dateInput}
+                                        onChange={(event) => setDateInput(event.target.value)}
+                                        style={{ width: 190 }}
+                                    />
+                                </div>
+                                <button type="button" className="btn-tambah" onClick={applyFilter}>
+                                    Terapkan
+                                </button>
+                                <button type="button" className="btn-ubah" onClick={clearFilter}>
+                                    Tampilkan Semua
+                                </button>
+                            </div>
 
-                    {flash.success && (
-                        <p className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">
-                            {flash.success}
-                        </p>
-                    )}
+                            {loadError && <p className="field-error">{loadError}</p>}
 
-                    {loadError && (
-                        <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
-                            {loadError}
-                        </p>
-                    )}
+                            <div className="owner-rwt">
+                                <div className="owner-rwt-left">
+                                    <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+                                        {rows.length === 0 ? (
+                                            <div className="empty-state">
+                                                <div className="empty-icon">📭</div>
+                                                <p>Belum terdapat riwayat transaksi.</p>
+                                            </div>
+                                        ) : (
+                                            <div style={{ overflowX: 'auto' }}>
+                                                <table className="trx-table">
+                                                    <thead>
+                                                        <tr>
+                                                            <th>TRANSAKSI</th>
+                                                            <th>TANGGAL</th>
+                                                            <th>MEJA</th>
+                                                            <th>TOTAL</th>
+                                                            <th>PEMBAYARAN</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        {rows.map((transaction) => (
+                                                            <tr
+                                                                key={transaction.id}
+                                                                className={
+                                                                    selected?.id === transaction.id ? 'selected' : ''
+                                                                }
+                                                                onClick={() => router.get(detailHref(transaction.id))}
+                                                                onKeyDown={(event) => {
+                                                                    if (event.key === 'Enter' || event.key === ' ') {
+                                                                        event.preventDefault();
+                                                                        router.get(detailHref(transaction.id));
+                                                                    }
+                                                                }}
+                                                                role="button"
+                                                                tabIndex={0}
+                                                            >
+                                                                <td>{transaction.code}</td>
+                                                                <td>{formatDate(transaction.transaction_date)}</td>
+                                                                <td>Meja {transaction.table_number}</td>
+                                                                <td>{formatRupiah(transaction.total_amount)}</td>
+                                                                <td>
+                                                                    <span
+                                                                        className={`badge ${
+                                                                            transaction.payment_status === 'Lunas'
+                                                                                ? 'badge-green'
+                                                                                : 'badge-orange'
+                                                                        }`}
+                                                                    >
+                                                                        {transaction.payment_status}
+                                                                    </span>
+                                                                </td>
+                                                            </tr>
+                                                        ))}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        )}
+                                    </div>
 
-                    <form
-                        className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:flex-row sm:flex-wrap sm:items-end"
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            applyFilter();
-                        }}
-                    >
-                        <div className="w-full sm:w-auto">
-                            <label htmlFor="history-date" className="mb-2 block text-sm font-semibold text-slate-700">
-                                Filter Tanggal (opsional)
-                            </label>
-                            <input
-                                id="history-date"
-                                type="date"
-                                value={dateInput}
-                                onChange={(event) => setDateInput(event.target.value)}
-                                className="h-11 w-full rounded-xl border border-slate-300 px-4 text-slate-900 outline-none transition focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100 sm:w-auto"
-                            />
+                                    {transactions && transactions.last_page > 1 && (
+                                        <div
+                                            style={{
+                                                display: 'flex',
+                                                flexWrap: 'wrap',
+                                                alignItems: 'center',
+                                                justifyContent: 'space-between',
+                                                gap: 10,
+                                                marginTop: 12,
+                                                fontSize: 12.5,
+                                                color: 'var(--gray-500)',
+                                            }}
+                                        >
+                                            <span>
+                                                Menampilkan {transactions.from ?? 0}–{transactions.to ?? 0} dari{' '}
+                                                {transactions.total} transaksi
+                                            </span>
+                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                                {transactions.links.map((link, index) =>
+                                                    link.url === null ? (
+                                                        <span
+                                                            key={`${link.label}-${index}`}
+                                                            className="filter-tab"
+                                                            style={{ opacity: 0.5, cursor: 'not-allowed' }}
+                                                        >
+                                                            {paginationLabel(link)}
+                                                        </span>
+                                                    ) : (
+                                                        <Link
+                                                            key={`${link.label}-${index}`}
+                                                            href={link.url}
+                                                            preserveScroll
+                                                            preserveState
+                                                            className={`filter-tab ${link.active ? 'active' : ''}`}
+                                                            style={{ textDecoration: 'none' }}
+                                                        >
+                                                            {paginationLabel(link)}
+                                                        </Link>
+                                                    )
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {detailPanel}
+                            </div>
                         </div>
-                        <button
-                            type="submit"
-                            className="min-h-11 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800 active:scale-[0.98]"
-                        >
-                            Terapkan
-                        </button>
-                        <button
-                            type="button"
-                            onClick={clearFilter}
-                            className="min-h-11 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200"
-                        >
-                            Tampilkan Semua
-                        </button>
-                    </form>
-
-                    {transactions === null || transactions.data.length === 0 ? (
-                        loadError ? null : (
-                            <p className="py-8 text-center text-sm text-slate-500">
-                                Belum terdapat riwayat transaksi.
-                            </p>
-                        )
                     ) : (
-                        <>
-                            <div className="hidden overflow-x-auto md:block">
-                                <table className="w-full text-sm">
-                                    <thead>
-                                        <tr className="border-t border-slate-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                            <th className="px-4 py-3">Kode</th>
-                                            <th className="px-4 py-3">Tanggal</th>
-                                            <th className="px-4 py-3">Meja</th>
-                                            <th className="px-4 py-3">Rincian</th>
-                                            <th className="px-4 py-3">Total</th>
-                                            <th className="px-4 py-3">Status</th>
-                                            <th className="px-4 py-3 text-right">Aksi</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-200">
-                                        {transactions.data.map((transaction) => (
-                                            <tr key={transaction.id}>
-                                                <td className="px-4 py-3 font-semibold text-slate-900">{transaction.code}</td>
-                                                <td className="px-4 py-3 text-slate-700">{formatDate(transaction.transaction_date)}</td>
-                                                <td className="px-4 py-3 text-slate-700">Meja {transaction.table_number}</td>
-                                                <td className="px-4 py-3 text-slate-700">
-                                                    {transaction.items
-                                                        .map((item) => `${item.quantity}× ${item.menu_name}`)
-                                                        .join(', ')}
-                                                </td>
-                                                <td className="px-4 py-3 font-medium text-slate-900">{formatRupiah(transaction.total_amount)}</td>
-                                                <td className="px-4 py-3">
-                                                    <span className={statusBadgeClass(transaction.payment_status)}>{transaction.payment_status}</span>
-                                                </td>
-                                                <td className="px-4 py-3 text-right">
+                        <div id="riwayat-pegawai-page">
+                            <div className="rwt-left">
+                                <div className="rwt-header">
+                                    <h2>Riwayat Transaksi</h2>
+                                    <p>Transaksi yang tersimpan, lengkap dengan status pembayarannya.</p>
+                                </div>
+
+                                <div
+                                    className="card"
+                                    style={{
+                                        display: 'flex',
+                                        flexWrap: 'wrap',
+                                        alignItems: 'flex-end',
+                                        gap: 10,
+                                        padding: 14,
+                                    }}
+                                >
+                                    <div>
+                                        <label
+                                            htmlFor="history-date"
+                                            style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}
+                                        >
+                                            Filter Tanggal (opsional)
+                                        </label>
+                                        <input
+                                            id="history-date"
+                                            className="table-input"
+                                            type="date"
+                                            value={dateInput}
+                                            onChange={(event) => setDateInput(event.target.value)}
+                                            style={{ width: 190 }}
+                                        />
+                                    </div>
+                                    <button type="button" className="btn-tambah" onClick={applyFilter}>
+                                        Terapkan
+                                    </button>
+                                    <button type="button" className="btn-ubah" onClick={clearFilter}>
+                                        Tampilkan Semua
+                                    </button>
+                                </div>
+
+                                {loadError && <p className="field-error">{loadError}</p>}
+
+                                <div className="rwt-filter-row">
+                                    <span className="filter-count">{rows.length} transaksi</span>
+                                </div>
+
+                                <div className="rwt-cards">
+                                    {rows.length === 0 ? (
+                                        <div className="empty-state">
+                                            <div className="empty-icon">📭</div>
+                                            <p>Belum terdapat riwayat transaksi.</p>
+                                        </div>
+                                    ) : (
+                                        rows.map((transaction) => (
+                                            <Link
+                                                key={transaction.id}
+                                                href={detailHref(transaction.id)}
+                                                preserveScroll
+                                                preserveState
+                                                className={`rwt-card ${
+                                                    selected?.id === transaction.id ? 'selected' : ''
+                                                }`}
+                                                style={{ textDecoration: 'none', color: 'inherit' }}
+                                            >
+                                                <div className="rwt-card-row">
+                                                    <div>
+                                                        <div className="rwt-card-id">{transaction.code}</div>
+                                                        <div className="rwt-card-table">
+                                                            Meja {transaction.table_number} ·{' '}
+                                                            {formatDate(transaction.transaction_date)}
+                                                        </div>
+                                                    </div>
+                                                    <div className="rwt-card-right">
+                                                        <div className="rwt-card-amount">
+                                                            {formatRupiah(transaction.total_amount)}
+                                                        </div>
+                                                        <span
+                                                            className={`badge ${
+                                                                transaction.payment_status === 'Lunas'
+                                                                    ? 'badge-green'
+                                                                    : 'badge-orange'
+                                                            }`}
+                                                        >
+                                                            {transaction.payment_status}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            </Link>
+                                        ))
+                                    )}
+                                </div>
+
+                                {transactions && transactions.last_page > 1 && (
+                                    <div
+                                        style={{
+                                            display: 'flex',
+                                            flexWrap: 'wrap',
+                                            alignItems: 'center',
+                                            justifyContent: 'space-between',
+                                            gap: 10,
+                                            fontSize: 12.5,
+                                            color: 'var(--gray-500)',
+                                        }}
+                                    >
+                                        <span>
+                                            Menampilkan {transactions.from ?? 0}–{transactions.to ?? 0} dari{' '}
+                                            {transactions.total} transaksi
+                                        </span>
+                                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                            {transactions.links.map((link, index) =>
+                                                link.url === null ? (
+                                                    <span
+                                                        key={`${link.label}-${index}`}
+                                                        className="filter-tab"
+                                                        style={{ opacity: 0.5, cursor: 'not-allowed' }}
+                                                    >
+                                                        {paginationLabel(link)}
+                                                    </span>
+                                                ) : (
                                                     <Link
-                                                        href={detailHref(transaction.id)}
+                                                        key={`${link.label}-${index}`}
+                                                        href={link.url}
                                                         preserveScroll
                                                         preserveState
-                                                        className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200"
+                                                        className={`filter-tab ${link.active ? 'active' : ''}`}
+                                                        style={{ textDecoration: 'none' }}
                                                     >
-                                                        Detail
+                                                        {paginationLabel(link)}
                                                     </Link>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-
-                            <div className="space-y-3 md:hidden">
-                                {transactions.data.map((transaction) => (
-                                    <article key={transaction.id} className="rounded-2xl border border-slate-200 p-4">
-                                        <div className="flex items-start justify-between gap-3">
-                                            <div>
-                                                <p className="font-semibold text-slate-900">{transaction.code}</p>
-                                                <p className="text-sm text-slate-500">
-                                                    Meja {transaction.table_number} · {formatDate(transaction.transaction_date)}
-                                                </p>
-                                            </div>
-                                            <span className={statusBadgeClass(transaction.payment_status)}>{transaction.payment_status}</span>
+                                                )
+                                            )}
                                         </div>
-                                        <p className="mt-2 text-sm text-slate-700">
-                                            {transaction.items
-                                                .map((item) => `${item.quantity}× ${item.menu_name}`)
-                                                .join(', ')}
-                                        </p>
-                                        <p className="mt-2 text-lg font-bold text-slate-950">
-                                            {formatRupiah(transaction.total_amount)}
-                                        </p>
-                                        <Link
-                                            href={detailHref(transaction.id)}
-                                            preserveScroll
-                                            preserveState
-                                            className="mt-3 flex min-h-11 w-full items-center justify-center rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200"
-                                        >
-                                            Detail
-                                        </Link>
-                                    </article>
-                                ))}
-                            </div>
-
-                            <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-slate-600">
-                                <p>
-                                    Menampilkan {transactions.from ?? 0}–{transactions.to ?? 0} dari {transactions.total} transaksi
-                                </p>
-                                {transactions.last_page > 1 && (
-                                    <div className="flex flex-wrap gap-2">
-                                        {transactions.links.map((link, index) =>
-                                            link.url === null ? (
-                                                <span
-                                                    key={`${link.label}-${index}`}
-                                                    className="inline-flex min-h-11 items-center rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-400"
-                                                >
-                                                    {paginationLabel(link)}
-                                                </span>
-                                            ) : (
-                                                <Link
-                                                    key={`${link.label}-${index}`}
-                                                    href={link.url}
-                                                    preserveScroll
-                                                    preserveState
-                                                    className={
-                                                        link.active
-                                                            ? 'inline-flex min-h-11 items-center rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white'
-                                                            : 'inline-flex min-h-11 items-center rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200'
-                                                    }
-                                                >
-                                                    {paginationLabel(link)}
-                                                </Link>
-                                            )
-                                        )}
                                     </div>
                                 )}
                             </div>
-                        </>
+
+                            {detailPanel}
+                        </div>
                     )}
-                </section>
-            </main>
-
-            {selected && (
-                <section
-                    className="fixed inset-0 z-50 flex size-full items-stretch justify-center bg-slate-900/40 p-0 sm:items-center sm:p-6"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="transaction-detail-title"
-                >
-                    <div className="h-full w-full max-w-2xl overflow-y-auto bg-white p-4 shadow-xl sm:h-auto sm:max-h-[90vh] sm:rounded-3xl sm:p-6">
-                        <div className="flex items-start justify-between gap-4">
-                            <div>
-                                <h2 id="transaction-detail-title" className="text-xl font-bold text-slate-900">
-                                    Detail {selected.code}
-                                </h2>
-                                <p className="mt-1 text-sm text-slate-500">
-                                    Meja {selected.table_number} · {formatDate(selected.transaction_date)}
-                                </p>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={closeDetail}
-                                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 active:bg-slate-200"
-                            >
-                                <span className="sr-only">Tutup</span>
-                                ✕
-                            </button>
-                        </div>
-
-                        <div className="mt-4 flex flex-wrap items-center gap-3">
-                            <span className={statusBadgeClass(selected.payment_status)}>{selected.payment_status}</span>
-                            <span className="text-sm font-semibold text-slate-900">{formatRupiah(selected.total_amount)}</span>
-                            <span className="text-sm text-slate-500">
-                                {selected.creator ? `Dicatat oleh ${selected.creator}` : 'Pembuat tidak tercatat'}
-                            </span>
-                        </div>
-
-                        <div className="mt-5 overflow-x-auto">
-                            <table className="w-full text-sm">
-                                <thead>
-                                    <tr className="border-t border-slate-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        <th className="px-3 py-2">Menu</th>
-                                        <th className="px-3 py-2">Harga</th>
-                                        <th className="px-3 py-2">Jumlah</th>
-                                        <th className="px-3 py-2 text-right">Subtotal</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-200">
-                                    {selected.items.map((item) => (
-                                        <tr key={item.id}>
-                                            <td className="px-3 py-2 font-medium text-slate-900">{item.menu_name}</td>
-                                            <td className="px-3 py-2 text-slate-700">{formatRupiah(item.unit_price)}</td>
-                                            <td className="px-3 py-2 text-slate-700">{item.quantity}</td>
-                                            <td className="px-3 py-2 text-right font-medium text-slate-900">{formatRupiah(item.subtotal)}</td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-
-                        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-4">
-                            <p className="text-sm text-slate-500">
-                                Dicatat {formatDateTime(selected.created_at)}
-                            </p>
-                            <p className="text-lg font-bold text-slate-950">
-                                Total {formatRupiah(selected.total_amount)}
-                            </p>
-                        </div>
-                    </div>
-                </section>
+                </AppShell>
             )}
+
+            <FlashToast success={flash.success} error={flash.error} />
         </>
     );
 }

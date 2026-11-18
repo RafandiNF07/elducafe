@@ -1,6 +1,8 @@
 import { Head, router } from '@inertiajs/react';
-import { useState } from 'react';
-import AppNav from '../components/AppNav';
+import { Calendar, Clock, Search, User } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import AppShell from '../components/AppShell';
+import FlashToast from '../components/FlashToast';
 import type { MenuItem, OrdersPageProps, TransactionDisplay } from '../types';
 
 const categoryEmoji: Record<string, string> = {
@@ -11,67 +13,29 @@ const categoryEmoji: Record<string, string> = {
 const formatRupiah = (value: number): string =>
     `Rp${new Intl.NumberFormat('id-ID').format(value)}`;
 
+const formatDate = (date: Date): string =>
+    date.toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+    });
+
+const formatTime = (date: Date): string =>
+    `${date.toLocaleTimeString('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+    })} WIB`;
+
 interface CartEntry {
     menu: MenuItem;
     quantity: number;
 }
 
-function MenuThumb({ menu }: { menu: MenuItem }) {
-    if (menu.image_url) {
-        return <img src={menu.image_url} alt={`Foto ${menu.name}`} className="h-14 w-14 rounded-xl object-cover" />;
-    }
-
-    return (
-        <span className="flex h-14 w-14 items-center justify-center rounded-xl bg-slate-100 text-2xl">
-            {categoryEmoji[menu.category] ?? '🍽'}
-        </span>
-    );
-}
-
 function StatusBadge({ status }: { status: string }) {
     return (
-        <span
-            className={
-                status === 'Lunas'
-                    ? 'rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800'
-                    : 'rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800'
-            }
-        >
+        <span className={`badge ${status === 'Lunas' ? 'badge-green' : 'badge-orange'}`}>
             {status}
         </span>
-    );
-}
-
-function QuantityStepper({
-    menu,
-    quantity,
-    onChange,
-}: {
-    menu: MenuItem;
-    quantity: number;
-    onChange: (delta: number) => void;
-}) {
-    return (
-        <div className="flex items-center gap-2">
-            <button
-                type="button"
-                onClick={() => onChange(-1)}
-                disabled={quantity === 0}
-                className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-300 text-lg font-bold text-slate-700 transition hover:bg-slate-100 active:scale-95 active:bg-slate-200 disabled:opacity-40"
-                aria-label={`Kurangi jumlah ${menu.name}`}
-            >
-                −
-            </button>
-            <span className="w-10 text-center text-lg font-semibold text-slate-900">{quantity}</span>
-            <button
-                type="button"
-                onClick={() => onChange(1)}
-                className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-300 text-lg font-bold text-slate-700 transition hover:bg-slate-100 active:scale-95 active:bg-slate-200"
-                aria-label={`Tambah jumlah ${menu.name}`}
-            >
-                +
-            </button>
-        </div>
     );
 }
 
@@ -84,6 +48,13 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
     const [newTableNumber, setNewTableNumber] = useState('');
     const [search, setSearch] = useState('');
     const [categoryFilter, setCategoryFilter] = useState<'Semua' | 'Makanan' | 'Minuman'>('Semua');
+    const [now, setNow] = useState(new Date());
+
+    useEffect(() => {
+        const timer = setInterval(() => setNow(new Date()), 1000);
+
+        return () => clearInterval(timer);
+    }, []);
 
     const filteredMenus = menus.filter((menu) => {
         const matchesCategory = categoryFilter === 'Semua' || menu.category === categoryFilter;
@@ -179,96 +150,30 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
         <>
             <Head title="Pemesanan | ELDU-SAJI" />
 
-            <main className="min-h-screen bg-slate-100 p-4 pb-56 sm:p-6 md:pb-6">
-                <section className="mx-auto flex max-w-6xl flex-col gap-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:rounded-3xl sm:p-8">
-                    {auth.user && <AppNav user={auth.user} />}
-
-                    <div>
-                        <p className="text-sm font-semibold text-emerald-700">Halo, {auth.user?.name}</p>
-                        <h1 className="mt-2 text-2xl font-bold text-slate-950 sm:text-3xl">Pemesanan</h1>
-                        <p className="mt-2 text-sm text-slate-500">
-                            Masukkan pesanan pelanggan, simpan sebagai transaksi, atau ubah nomor meja transaksi yang sudah tersimpan.
-                        </p>
-                    </div>
-
-                    {flash.success && (
-                        <p className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">
-                            {flash.success}
-                        </p>
-                    )}
-
-                    {flash.error && (
-                        <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
-                            {flash.error}
-                        </p>
-                    )}
-
-                    {errors.table_number && (
-                        <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
-                            {errors.table_number}
-                        </p>
-                    )}
-                    {errors.items && (
-                        <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
-                            {errors.items}
-                        </p>
-                    )}
-                    {Object.entries(errors)
-                        .filter(([key]) => key.startsWith('items.') && key !== 'items')
-                        .map(([key, message]) => (
-                            <p
-                                key={key}
-                                className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800"
-                                role="alert"
-                            >
-                                {message}
-                            </p>
-                        ))}
-
-                    <div className="grid gap-6 lg:grid-cols-3">
-                        <div className="flex flex-col gap-4 lg:col-span-2">
-                            <div className="flex flex-wrap items-center justify-between gap-4 lg:hidden">
-                                <label htmlFor="order-table" className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-700">
-                                    Nomor Meja
+            {auth.user && (
+                <AppShell user={auth.user} active="pesanan">
+                    <div id="pesanan-page">
+                        <div className="menu-panel">
+                            <div className="menu-search-row">
+                                <div className="search-wrap" style={{ flex: 1 }}>
+                                    <Search size={16} />
                                     <input
-                                        id="order-table"
-                                        name="table_number"
-                                        type="number"
-                                        inputMode="numeric"
-                                        min={1}
-                                        step={1}
-                                        required
-                                        value={tableNumber}
-                                        onChange={(event) => setTableNumber(event.target.value)}
-                                        className="h-11 w-24 rounded-xl border border-slate-300 px-3 text-lg text-slate-900 outline-none transition placeholder:text-base placeholder:text-slate-400 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100"
-                                        placeholder="5"
-                                        aria-label="Nomor meja"
+                                        className="search-input"
+                                        type="search"
+                                        value={search}
+                                        onChange={(event) => setSearch(event.target.value)}
+                                        placeholder="Cari menu makanan atau minuman..."
+                                        aria-label="Cari menu"
                                     />
-                                </label>
-                                <p className="text-sm font-semibold text-slate-600">Pilih menu yang dipesan</p>
-                            </div>
-
-                            <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:flex-row sm:items-center">
-                                <input
-                                    type="search"
-                                    value={search}
-                                    onChange={(event) => setSearch(event.target.value)}
-                                    placeholder="Cari menu…"
-                                    aria-label="Cari menu"
-                                    className="h-11 w-full rounded-xl border border-slate-300 px-4 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100 sm:max-w-xs"
-                                />
-                                <div className="grid grid-cols-3 gap-1 sm:flex">
+                                </div>
+                                <div className="filter-tabs">
                                     {(['Semua', 'Makanan', 'Minuman'] as const).map((category) => (
                                         <button
                                             key={category}
                                             type="button"
+                                            className={`filter-tab ${categoryFilter === category ? 'active' : ''}`}
                                             onClick={() => setCategoryFilter(category)}
                                             aria-pressed={categoryFilter === category}
-                                            className={
-                                                categoryFilter === category
-                                                    ? 'min-h-11 rounded-xl bg-emerald-700 px-3 py-2 text-sm font-semibold text-white'
-                                                    : 'min-h-11 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200'
-                                            }
                                         >
                                             {category}
                                         </button>
@@ -277,59 +182,121 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
                             </div>
 
                             {menus.length === 0 ? (
-                                <p className="py-8 text-center text-sm text-slate-500">
-                                    Belum ada menu tersedia. Hubungi Owner untuk mengelola menu.
-                                </p>
+                                <div className="empty-state">
+                                    <div className="empty-icon">🍽️</div>
+                                    <p>Belum ada menu tersedia. Hubungi Owner untuk mengelola menu.</p>
+                                </div>
                             ) : filteredMenus.length === 0 ? (
-                                <p className="py-8 text-center text-sm text-slate-500">
-                                    Menu tidak ditemukan. Coba kata kunci atau kategori lain.
-                                </p>
+                                <div className="empty-state">
+                                    <div className="empty-icon">🔍</div>
+                                    <p>Menu tidak ditemukan. Coba kata kunci atau kategori lain.</p>
+                                </div>
                             ) : (
-                                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                                <div className="menu-grid">
                                     {filteredMenus.map((menu) => {
                                         const entry = cart.find((item) => item.menu.id === menu.id);
                                         const quantity = entry?.quantity ?? 0;
 
                                         return (
-                                            <article key={menu.id} className="flex flex-col gap-3 rounded-2xl border border-slate-200 p-4">
-                                                <div className="flex items-start gap-3">
-                                                    <MenuThumb menu={menu} />
-                                                    <div className="min-w-0 flex-1">
-                                                        <p className="font-semibold text-slate-900">{menu.name}</p>
-                                                        <div className="mt-1 flex flex-wrap items-center gap-2">
-                                                            <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">
-                                                                {menu.category}
-                                                            </span>
-                                                            <span className="text-sm text-slate-600">{formatRupiah(menu.price)}</span>
-                                                        </div>
+                                            <div key={menu.id} className="menu-card">
+                                                <div
+                                                    className="menu-card-img"
+                                                    style={{
+                                                        background:
+                                                            menu.category === 'Makanan' ? '#EEF2FF' : '#E0F2FE',
+                                                        color: menu.category === 'Makanan' ? '#2563EB' : '#0284C7',
+                                                        overflow: 'hidden',
+                                                    }}
+                                                >
+                                                    {menu.image_url ? (
+                                                        <img
+                                                            src={menu.image_url}
+                                                            alt={`Foto ${menu.name}`}
+                                                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                                        />
+                                                    ) : (
+                                                        <span style={{ fontSize: 38 }}>
+                                                            {categoryEmoji[menu.category] ?? '🍽️'}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="menu-card-body">
+                                                    <div style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
+                                                        <div className="menu-card-name">{menu.name}</div>
+                                                        {menu.description && (
+                                                            <div className="menu-card-desc">{menu.description}</div>
+                                                        )}
+                                                        <div className="menu-card-price">{formatRupiah(menu.price)}</div>
+                                                    </div>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                                        {quantity > 0 && (
+                                                            <>
+                                                                <button
+                                                                    type="button"
+                                                                    className="qty-btn"
+                                                                    onClick={() => addItem(menu, -1)}
+                                                                    aria-label={`Kurangi jumlah ${menu.name}`}
+                                                                >
+                                                                    −
+                                                                </button>
+                                                                <span className="qty-num">{quantity}</span>
+                                                            </>
+                                                        )}
+                                                        <button
+                                                            type="button"
+                                                            className="menu-add-btn"
+                                                            onClick={() => addItem(menu, 1)}
+                                                            aria-label={`Tambah ${menu.name}`}
+                                                        >
+                                                            +
+                                                        </button>
                                                     </div>
                                                 </div>
-                                                <div className="mt-auto flex items-center justify-between gap-3">
-                                                    <QuantityStepper
-                                                        menu={menu}
-                                                        quantity={quantity}
-                                                        onChange={(delta) => addItem(menu, delta)}
-                                                    />
-                                                    <p className="text-sm font-semibold text-emerald-700">
-                                                        {quantity > 0 ? formatRupiah(menu.price * quantity) : '—'}
-                                                    </p>
-                                                </div>
-                                            </article>
+                                            </div>
                                         );
                                     })}
                                 </div>
                             )}
                         </div>
 
-                        <aside className="hidden flex-col gap-4 self-start rounded-2xl border border-slate-200 bg-slate-50 p-4 lg:sticky lg:top-6 lg:flex">
-                            <div>
-                                <h2 className="text-lg font-bold text-slate-950">Pesanan</h2>
-                                <label htmlFor="cart-table" className="mt-3 block text-sm font-semibold text-slate-700">
-                                    Nomor Meja
-                                </label>
+                        <div className="order-panel">
+                            <div className="order-panel-header">
+                                <h3>Pesanan Baru</h3>
+                                <span className={`order-status-badge ${cart.length === 0 ? 'saved' : ''}`}>
+                                    {cart.length === 0 ? 'Kosong' : 'Belum disimpan'}
+                                </span>
+                            </div>
+
+                            <div className="order-meta-box">
+                                <div className="order-meta-row">
+                                    <span className="order-meta-label">
+                                        <User
+                                            size={13}
+                                            style={{ display: 'inline', marginRight: 4, verticalAlign: -1 }}
+                                        />
+                                        Kasir:
+                                    </span>
+                                    <span style={{ fontSize: 13, fontWeight: 600 }}>{auth.user.name}</span>
+                                </div>
+                                <div
+                                    className="order-meta-row"
+                                    style={{ marginTop: 6, fontSize: 11.5, color: 'var(--gray-500)' }}
+                                >
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                        <Calendar size={13} color="#2563EB" />
+                                        {formatDate(now)}
+                                    </span>
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                        <Clock size={13} color="#2563EB" />
+                                        {formatTime(now)}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div className="table-row">
+                                <span className="table-label">Nomor meja</span>
                                 <input
-                                    id="cart-table"
-                                    name="table_number"
+                                    className="table-input"
                                     type="number"
                                     inputMode="numeric"
                                     min={1}
@@ -337,36 +304,50 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
                                     required
                                     value={tableNumber}
                                     onChange={(event) => setTableNumber(event.target.value)}
-                                    className="mt-1 h-11 w-full rounded-xl border border-slate-300 px-3 text-lg text-slate-900 outline-none transition placeholder:text-base placeholder:text-slate-400 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100"
-                                    placeholder="5"
+                                    placeholder="Contoh: 1"
                                     aria-label="Nomor meja"
                                 />
                             </div>
 
-                            <div className="max-h-[40vh] space-y-2 overflow-y-auto pr-1">
+                            <div className="order-items" style={{ maxHeight: 220, overflowY: 'auto' }}>
                                 {cart.length === 0 ? (
-                                    <p className="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-6 text-center text-sm text-slate-500">
-                                        Belum ada menu dipilih.
-                                    </p>
+                                    <div className="empty-order">
+                                        Belum ada item. Tambahkan dari menu sebelah kiri.
+                                    </div>
                                 ) : (
                                     cart.map((entry) => (
-                                        <div key={entry.menu.id} className="rounded-xl border border-slate-200 bg-white p-3">
-                                            <div className="flex items-start justify-between gap-2">
-                                                <p className="text-sm font-semibold text-slate-900">{entry.menu.name}</p>
-                                                <p className="text-sm font-semibold text-emerald-700">
+                                        <div key={entry.menu.id} className="order-item">
+                                            <div className="order-item-top">
+                                                <span className="order-item-name">{entry.menu.name}</span>
+                                                <span className="order-item-total">
                                                     {formatRupiah(entry.menu.price * entry.quantity)}
-                                                </p>
+                                                </span>
                                             </div>
-                                            <div className="mt-2 flex items-center justify-between gap-2">
-                                                <QuantityStepper
-                                                    menu={entry.menu}
-                                                    quantity={entry.quantity}
-                                                    onChange={(delta) => addItem(entry.menu, delta)}
-                                                />
+                                            <div className="order-item-sub">
+                                                {formatRupiah(entry.menu.price)} per porsi
+                                            </div>
+                                            <div className="qty-row">
                                                 <button
                                                     type="button"
+                                                    className="qty-btn"
+                                                    onClick={() => addItem(entry.menu, -1)}
+                                                    aria-label={`Kurangi jumlah ${entry.menu.name}`}
+                                                >
+                                                    −
+                                                </button>
+                                                <span className="qty-num">{entry.quantity}</span>
+                                                <button
+                                                    type="button"
+                                                    className="qty-btn"
+                                                    onClick={() => addItem(entry.menu, 1)}
+                                                    aria-label={`Tambah jumlah ${entry.menu.name}`}
+                                                >
+                                                    +
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className="qty-delete"
                                                     onClick={() => removeItem(entry.menu.id)}
-                                                    className="min-h-11 rounded-xl px-3 text-sm font-semibold text-red-700 transition hover:bg-red-50 active:bg-red-100"
                                                 >
                                                     Hapus
                                                 </button>
@@ -376,300 +357,187 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
                                 )}
                             </div>
 
-                            <div className="border-t border-slate-200 pt-3">
-                                <p className="text-sm text-slate-600">
-                                    Total pesanan ({cart.length} menu{cart.length === 1 ? '' : 's'})
-                                </p>
-                                <p className="text-2xl font-bold text-slate-950">{formatRupiah(total)}</p>
+                            <div className="order-total-row">
+                                <span className="order-total-label">Total harga</span>
+                                <span className="order-total-amount">{formatRupiah(total)}</span>
                             </div>
 
-                            <div className="space-y-2">
+                            {orderError && <p className="field-error">{orderError}</p>}
+
+                            <div className="order-actions">
                                 <button
                                     type="button"
+                                    className="btn-save-order"
                                     onClick={() => setConfirmingPayNow(true)}
                                     disabled={cart.length === 0 || submitting}
-                                    className="min-h-11 w-full rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                                 >
                                     Simpan &amp; Lunas
                                 </button>
-                                <div className="grid grid-cols-2 gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => setCart([])}
-                                        disabled={cart.length === 0 || submitting}
-                                        className="min-h-11 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.98] active:bg-slate-200 disabled:opacity-40"
-                                    >
-                                        Batal
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => submitOrder(false)}
-                                        disabled={cart.length === 0 || submitting}
-                                        className="min-h-11 rounded-xl border border-emerald-700 px-4 py-2.5 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-50 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
-                                    >
-                                        {submitting ? 'Menyimpan…' : 'Simpan'}
-                                    </button>
-                                </div>
+                                <button
+                                    type="button"
+                                    className="btn-secondary-order"
+                                    onClick={() => submitOrder(false)}
+                                    disabled={cart.length === 0 || submitting}
+                                >
+                                    {submitting ? 'Menyimpan…' : 'Simpan Pesanan'}
+                                </button>
+                                <button
+                                    type="button"
+                                    className="btn-cancel-order"
+                                    onClick={() => setCart([])}
+                                    disabled={cart.length === 0 || submitting}
+                                >
+                                    Batalkan Pesanan
+                                </button>
                             </div>
-                        </aside>
+                        </div>
                     </div>
 
-                    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white p-4 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] md:static md:mt-0 md:rounded-2xl md:border md:bg-slate-50 md:p-4 md:shadow-none lg:hidden">
-                        <div className="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <section className="card" style={{ margin: '0 20px 20px' }}>
+                        <div className="page-header-row" style={{ marginBottom: 16 }}>
                             <div>
-                                <p className="text-sm text-slate-600">
-                                    Total pesanan ({cart.length} menu{cart.length === 1 ? '' : 's'})
+                                <h2 style={{ fontSize: 18, fontWeight: 800 }}>Transaksi Hari Ini</h2>
+                                <p style={{ fontSize: 13, color: 'var(--gray-500)' }}>
+                                    Ubah nomor meja untuk pesanan yang sudah tersimpan. Item, harga, dan total tidak berubah.
                                 </p>
-                                <p className="text-2xl font-bold text-slate-950">{formatRupiah(total)}</p>
-                            </div>
-                            <div className="space-y-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
-                                <button
-                                    type="button"
-                                    onClick={() => setConfirmingPayNow(true)}
-                                    disabled={cart.length === 0 || submitting}
-                                    className="min-h-11 w-full rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-                                >
-                                    Simpan &amp; Lunas
-                                </button>
-                                <div className="grid grid-cols-2 gap-2 sm:flex sm:gap-3">
-                                    <button
-                                        type="button"
-                                        onClick={() => setCart([])}
-                                        disabled={cart.length === 0 || submitting}
-                                        className="min-h-11 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.98] active:bg-slate-200 disabled:opacity-40"
-                                    >
-                                        Batal
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => submitOrder(false)}
-                                        disabled={cart.length === 0 || submitting}
-                                        className="min-h-11 rounded-xl border border-emerald-700 px-5 py-2.5 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-50 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
-                                    >
-                                        {submitting ? 'Menyimpan…' : 'Simpan Pesanan'}
-                                    </button>
-                                </div>
                             </div>
                         </div>
-                    </div>
-                </section>
 
-                {transactions.length > 0 && (
-                    <section className="mx-auto mt-6 flex max-w-6xl flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:rounded-3xl sm:p-8">
-                        <div>
-                            <h2 className="text-xl font-bold text-slate-950">Transaksi Hari Ini</h2>
-                            <p className="mt-1 text-sm text-slate-500">
-                                Ubah nomor meja untuk pesanan yang sudah tersimpan (item, harga, dan total tidak berubah).
-                            </p>
-                        </div>
-
-                        <div className="hidden overflow-x-auto md:block">
-                            <table className="w-full text-sm">
-                                <thead>
-                                    <tr className="border-t border-slate-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        <th className="px-4 py-3">Kode</th>
-                                        <th className="px-4 py-3">Meja</th>
-                                        <th className="px-4 py-3">Rincian</th>
-                                        <th className="px-4 py-3">Total</th>
-                                        <th className="px-4 py-3">Status</th>
-                                        <th className="px-4 py-3 text-right">Ubah Meja</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-200">
-                                    {transactions.map((transaction) => (
-                                        <tr key={transaction.id}>
-                                            <td className="px-4 py-3 font-semibold text-slate-900">{transaction.code}</td>
-                                            <td className="px-4 py-3 text-slate-700">Meja {transaction.table_number}</td>
-                                            <td className="px-4 py-3 text-slate-700">
-                                                {transaction.items
-                                                    .map((item) => `${item.quantity}× ${item.menu_name}`)
-                                                    .join(', ')}
-                                            </td>
-                                            <td className="px-4 py-3 font-medium text-slate-900">
-                                                {formatRupiah(transaction.total_amount)}
-                                            </td>
-                                            <td className="px-4 py-3">
-                                                <StatusBadge status={transaction.payment_status} />
-                                            </td>
-                                            <td className="px-4 py-3 text-right">
-                                                {updatingTableId === transaction.id ? (
-                                                    <div className="flex flex-wrap items-center justify-end gap-2">
-                                                        <input
-                                                            type="number"
-                                                            inputMode="numeric"
-                                                            min={1}
-                                                            step={1}
-                                                            required
-                                                            autoFocus
-                                                            value={newTableNumber}
-                                                            onChange={(event) => setNewTableNumber(event.target.value)}
-                                                            className="h-11 w-24 rounded-xl border border-slate-300 px-3 text-slate-900 outline-none transition focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100"
-                                                            placeholder="Meja baru"
-                                                            aria-label={`Nomor meja baru untuk ${transaction.code}`}
-                                                        />
-                                                        {errors.table_number && (
-                                                            <p className="w-full text-right text-xs text-red-700">{errors.table_number}</p>
-                                                        )}
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => updateTable(transaction)}
-                                                            disabled={newTableNumber === ''}
-                                                            className="min-h-11 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                        {transactions.length === 0 ? (
+                            <div className="empty-state">
+                                <div className="empty-icon">🧾</div>
+                                <p>Belum ada transaksi hari ini.</p>
+                            </div>
+                        ) : (
+                            <div style={{ overflowX: 'auto' }}>
+                                <table className="trx-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Kode</th>
+                                            <th>Meja</th>
+                                            <th>Rincian</th>
+                                            <th>Total</th>
+                                            <th>Status</th>
+                                            <th style={{ textAlign: 'right' }}>Ubah Meja</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {transactions.map((transaction) => (
+                                            <tr key={transaction.id}>
+                                                <td>{transaction.code}</td>
+                                                <td>Meja {transaction.table_number}</td>
+                                                <td>
+                                                    {transaction.items
+                                                        .map((item) => `${item.quantity}× ${item.menu_name}`)
+                                                        .join(', ')}
+                                                </td>
+                                                <td>{formatRupiah(transaction.total_amount)}</td>
+                                                <td>
+                                                    <StatusBadge status={transaction.payment_status} />
+                                                </td>
+                                                <td style={{ textAlign: 'right' }}>
+                                                    {updatingTableId === transaction.id ? (
+                                                        <div
+                                                            style={{
+                                                                display: 'flex',
+                                                                flexWrap: 'wrap',
+                                                                alignItems: 'center',
+                                                                justifyContent: 'flex-end',
+                                                                gap: 6,
+                                                            }}
                                                         >
-                                                            Simpan
-                                                        </button>
+                                                            <input
+                                                                className="table-input"
+                                                                type="number"
+                                                                inputMode="numeric"
+                                                                min={1}
+                                                                step={1}
+                                                                required
+                                                                autoFocus
+                                                                value={newTableNumber}
+                                                                onChange={(event) => setNewTableNumber(event.target.value)}
+                                                                placeholder="Meja baru"
+                                                                aria-label={`Nomor meja baru untuk ${transaction.code}`}
+                                                                style={{ width: 100, flex: 'none' }}
+                                                            />
+                                                            <button
+                                                                type="button"
+                                                                className="btn-ubah"
+                                                                onClick={() => updateTable(transaction)}
+                                                                disabled={newTableNumber === ''}
+                                                            >
+                                                                Simpan
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                className="btn-ubah"
+                                                                onClick={() => {
+                                                                    setUpdatingTableId(null);
+                                                                    setNewTableNumber('');
+                                                                }}
+                                                            >
+                                                                Batal
+                                                            </button>
+                                                        </div>
+                                                    ) : (
                                                         <button
                                                             type="button"
+                                                            className="btn-ubah"
                                                             onClick={() => {
-                                                                setUpdatingTableId(null);
+                                                                setUpdatingTableId(transaction.id);
                                                                 setNewTableNumber('');
                                                             }}
-                                                            className="min-h-11 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200"
                                                         >
-                                                            Batal
+                                                            Ubah
                                                         </button>
-                                                    </div>
-                                                ) : (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                            setUpdatingTableId(transaction.id);
-                                                            setNewTableNumber('');
-                                                        }}
-                                                        className="min-h-11 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200"
-                                                    >
-                                                        Ubah
-                                                    </button>
-                                                )}
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-
-                        <div className="space-y-3 md:hidden">
-                            {transactions.map((transaction) => (
-                                <article key={transaction.id} className="rounded-2xl border border-slate-200 p-4">
-                                    <div className="flex items-start justify-between gap-3">
-                                        <div>
-                                            <p className="font-semibold text-slate-900">{transaction.code}</p>
-                                            <p className="text-sm text-slate-500">Meja {transaction.table_number}</p>
-                                        </div>
-                                        <StatusBadge status={transaction.payment_status} />
-                                    </div>
-                                    <p className="mt-2 text-sm text-slate-700">
-                                        {transaction.items
-                                            .map((item) => `${item.quantity}× ${item.menu_name}`)
-                                            .join(', ')}
-                                    </p>
-                                    <p className="mt-2 text-lg font-bold text-slate-950">
-                                        {formatRupiah(transaction.total_amount)}
-                                    </p>
-
-                                    <div className="mt-3">
-                                        {updatingTableId === transaction.id ? (
-                                            <div className="space-y-2">
-                                                <input
-                                                    type="number"
-                                                    inputMode="numeric"
-                                                    min={1}
-                                                    step={1}
-                                                    required
-                                                    autoFocus
-                                                    value={newTableNumber}
-                                                    onChange={(event) => setNewTableNumber(event.target.value)}
-                                                    className="h-11 w-full rounded-xl border border-slate-300 px-3 text-slate-900 outline-none transition focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100"
-                                                    placeholder="Nomor meja baru"
-                                                    aria-label={`Nomor meja baru untuk ${transaction.code}`}
-                                                />
-                                                {errors.table_number && (
-                                                    <p className="text-sm text-red-700">{errors.table_number}</p>
-                                                )}
-                                                <div className="grid grid-cols-2 gap-2">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => updateTable(transaction)}
-                                                        disabled={newTableNumber === ''}
-                                                        className="min-h-11 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
-                                                    >
-                                                        Simpan
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                            setUpdatingTableId(null);
-                                                            setNewTableNumber('');
-                                                        }}
-                                                        className="min-h-11 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200"
-                                                    >
-                                                        Batal
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        ) : (
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setUpdatingTableId(transaction.id);
-                                                    setNewTableNumber('');
-                                                }}
-                                                className="min-h-11 w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200"
-                                            >
-                                                Ubah Meja
-                                            </button>
-                                        )}
-                                    </div>
-                                </article>
-                            ))}
-                        </div>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
                     </section>
-                )}
-            </main>
+                </AppShell>
+            )}
 
             {confirmingPayNow && (
-                <section
-                    className="fixed inset-0 z-[60] flex size-full items-center justify-center bg-slate-900/50 p-4 sm:p-6"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="pay-now-title"
-                >
-                    <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl sm:rounded-3xl sm:p-6">
-                        <h2 id="pay-now-title" className="text-lg font-bold text-slate-900">
-                            Pembayaran sudah diterima?
-                        </h2>
-                        <p className="mt-2 text-sm text-slate-600">
-                            Pesanan <span className="font-semibold text-slate-900">{cart.length} menu</span> untuk meja{' '}
-                            <span className="font-semibold text-slate-900">{tableNumber || '—'}</span> akan disimpan dan
-                            langsung ditandai <span className="font-semibold text-slate-900">Lunas</span>.
+                <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="pay-now-title">
+                    <div className="modal">
+                        <h3 id="pay-now-title">Pembayaran sudah diterima?</h3>
+                        <p style={{ fontSize: 14, color: 'var(--gray-600)', marginBottom: 12 }}>
+                            Pesanan <strong>{cart.length} menu</strong> untuk meja{' '}
+                            <strong>{tableNumber || '—'}</strong> akan disimpan dan langsung ditandai{' '}
+                            <strong>Lunas</strong>.
                         </p>
-                        <p className="mt-2 text-lg font-bold text-slate-950">Total {formatRupiah(total)}</p>
-                        {orderError && (
-                            <p className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">
-                                {orderError}
-                            </p>
-                        )}
-                        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-3">
+                        <p style={{ fontSize: 18, fontWeight: 800, marginBottom: 12 }}>
+                            Total {formatRupiah(total)}
+                        </p>
+                        {orderError && <p className="field-error">{orderError}</p>}
+                        <div className="modal-actions">
                             <button
                                 type="button"
+                                className="btn-cancel"
                                 onClick={() => setConfirmingPayNow(false)}
                                 disabled={submitting}
-                                className="min-h-11 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200"
                             >
                                 Batal
                             </button>
                             <button
                                 type="button"
+                                className="btn-save"
                                 onClick={() => submitOrder(true)}
                                 disabled={submitting || cart.length === 0}
-                                className="min-h-11 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                             >
                                 {submitting ? 'Menyimpan…' : 'Konfirmasi & Simpan'}
                             </button>
                         </div>
                     </div>
-                </section>
+                </div>
             )}
+
+            <FlashToast success={flash.success} error={flash.error} />
         </>
     );
 }

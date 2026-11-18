@@ -1,4 +1,5 @@
 import { Head, useForm } from '@inertiajs/react';
+import { ArrowRight, Eye, EyeOff, Lock, User } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { LoginForm, LoginProps, Role } from '../types';
 
@@ -26,75 +27,77 @@ export default function Login({ role = 'pegawai', errors, flash }: LoginProps) {
         form.post('/login');
     };
 
+    const generalError = flash.error ?? errors.role;
+
     return (
         <>
             <Head title="Masuk | ELDU-SAJI" />
 
-            <main className="flex min-h-screen items-center justify-center bg-slate-100 px-4 py-8 sm:px-6 sm:py-10">
-                <section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-200/60 sm:rounded-3xl sm:p-8">
-                    <div className="mb-8">
-                        <p className="text-sm font-semibold uppercase tracking-[0.2em] text-emerald-700">
-                            EL DU Cafe
-                        </p>
-                        <h1 className="mt-3 text-3xl font-bold tracking-tight text-slate-950">Masuk ke ELDU-SAJI</h1>
-                        <p className="mt-2 text-sm text-slate-500">Kelola operasional kasir dengan lebih rapi.</p>
-                    </div>
+            <div id="login-page">
+                <div className="login-header">
+                    <img src="/assets/logo-vertical.png" alt="Eldu Saji" className="logo-img-v" />
+                    <div className="store-title">ELDU-SAJI Coffee &amp; Eatery</div>
+                    <div className="store-sub">Jl. Bangau Sakti, Pekanbaru</div>
+                </div>
 
-                    {flash.success && (
-                        <p className="mb-5 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">
-                            {flash.success}
-                        </p>
-                    )}
-
-                    {flash.error && (
-                        <p className="mb-5 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
-                            {flash.error}
-                        </p>
-                    )}
-
-                    <div className="mb-6 grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1" role="tablist">
+                <div className="login-card">
+                    <div className="role-tabs" role="tablist" aria-label="Pilih peran">
                         {(Object.keys(roleLabels) as Role[]).map((tabRole) => (
                             <button
                                 key={tabRole}
                                 type="button"
                                 role="tab"
                                 aria-selected={form.data.role === tabRole}
+                                className={`role-tab ${form.data.role === tabRole ? 'active' : ''}`}
                                 onClick={() => form.setData('role', tabRole)}
-                                className={`min-h-11 rounded-lg px-4 py-2.5 text-sm font-semibold transition active:scale-[0.98] ${
-                                    form.data.role === tabRole
-                                        ? 'bg-white text-emerald-800 shadow-sm'
-                                        : 'text-slate-500 hover:text-slate-800'
-                                }`}
                             >
+                                {tabRole === 'pegawai' ? <User size={15} /> : <Lock size={15} />}
                                 {roleLabels[tabRole]}
                             </button>
                         ))}
                     </div>
 
-                    <form className="space-y-5" onSubmit={submit}>
-                        <div>
-                            <label className="mb-2 block text-sm font-semibold text-slate-700" htmlFor="username">
-                                Username
-                            </label>
-                            <input
-                                ref={usernameRef}
-                                id="username"
-                                name="username"
-                                type="text"
-                                autoComplete="username"
-                                value={form.data.username}
-                                onChange={(event) => form.setData('username', event.target.value)}
-                                className="w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100"
-                                placeholder="Masukkan username"
-                            />
-                            {errors.username && <p className="mt-2 text-sm text-red-700">{errors.username}</p>}
+                    {flash.success && (
+                        <div className="error-msg" style={{ display: 'block', background: '#F0FDF4', color: '#166534', borderColor: '#BBF7D0', borderLeftColor: '#16A34A' }} role="status">
+                            {flash.success}
+                        </div>
+                    )}
+
+                    {generalError && (
+                        <div className="error-msg" style={{ display: 'block' }} role="alert">
+                            {generalError}
+                        </div>
+                    )}
+
+                    <form onSubmit={submit}>
+                        <div className="form-group">
+                            <div className="label-row">
+                                <label htmlFor="username">Username</label>
+                                {form.data.role === 'owner' && <span className="badge-access">Akses Penuh</span>}
+                            </div>
+                            <div className="input-wrap">
+                                <User className="input-icon" size={16} />
+                                <input
+                                    ref={usernameRef}
+                                    id="username"
+                                    name="username"
+                                    type="text"
+                                    autoComplete="username"
+                                    value={form.data.username}
+                                    onChange={(event) => form.setData('username', event.target.value)}
+                                    placeholder="Masukkan username"
+                                />
+                            </div>
+                            {errors.username && <p className="field-error">{errors.username}</p>}
                         </div>
 
-                        <div>
-                            <label className="mb-2 block text-sm font-semibold text-slate-700" htmlFor="password">
-                                Password
-                            </label>
-                            <div className="relative">
+                        <div className="form-group">
+                            <div className="label-row">
+                                <label htmlFor="password">Password</label>
+                                <span className="label-hint" aria-disabled="true">Lupa PIN?</span>
+                            </div>
+                            <div className="input-wrap">
+                                <Lock className="input-icon" size={16} />
                                 <input
                                     id="password"
                                     name="password"
@@ -102,53 +105,41 @@ export default function Login({ role = 'pegawai', errors, flash }: LoginProps) {
                                     autoComplete="current-password"
                                     value={form.data.password}
                                     onChange={(event) => form.setData('password', event.target.value)}
-                                    className="w-full rounded-xl border border-slate-300 px-4 py-3 pr-20 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100"
                                     placeholder="Masukkan password"
                                 />
                                 <button
                                     type="button"
+                                    className="eye-btn"
                                     onClick={() => setShowPassword((visible) => !visible)}
-                                    className="absolute inset-y-0 right-2 my-auto flex h-11 items-center rounded-lg px-3 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800 active:bg-slate-200"
                                     aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
                                 >
-                                    {showPassword ? 'Sembunyikan' : 'Tampilkan'}
+                                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                                 </button>
                             </div>
-                            {errors.password && <p className="mt-2 text-sm text-red-700">{errors.password}</p>}
+                            {errors.password && <p className="field-error">{errors.password}</p>}
                         </div>
 
-                        <div className="flex items-center justify-between gap-4 text-sm">
-                            <label className="flex items-center gap-2 text-slate-600">
-                                <input
-                                    type="checkbox"
-                                    checked={form.data.remember}
-                                    onChange={(event) => form.setData('remember', event.target.checked)}
-                                    className="size-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                                />
-                                Ingat perangkat ini
-                            </label>
-                            <a
-                                href="#"
-                                aria-disabled="true"
-                                onClick={(event) => event.preventDefault()}
-                                className="cursor-not-allowed text-slate-400"
-                            >
-                                Lupa PIN
-                            </a>
+                        <div className="remember-row">
+                            <input
+                                id="remember"
+                                type="checkbox"
+                                checked={form.data.remember}
+                                onChange={(event) => form.setData('remember', event.target.checked)}
+                            />
+                            <label htmlFor="remember">Ingat perangkat ini</label>
                         </div>
 
-                        {errors.role && <p className="text-sm text-red-700">{errors.role}</p>}
-
-                        <button
-                            type="submit"
-                            disabled={form.processing}
-                            className="min-h-12 w-full rounded-xl bg-emerald-700 px-4 py-3.5 font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
-                        >
+                        <button type="submit" className="btn-login" disabled={form.processing}>
                             {form.processing ? 'Memproses…' : 'Masuk ke Sistem'}
+                            <ArrowRight size={16} strokeWidth={2.5} />
                         </button>
                     </form>
-                </section>
-            </main>
+                </div>
+
+                <div className="login-footer-txt">
+                    ELDU-SAJI Coffee &amp; Eatery &bull; Jl. Bangau Sakti, Pekanbaru
+                </div>
+            </div>
         </>
     );
 }
