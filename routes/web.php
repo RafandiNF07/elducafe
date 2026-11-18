@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\MenuController;
+use App\Http\Controllers\OrderController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -52,9 +53,17 @@ Route::middleware('auth')->group(function () {
         ->middleware('role:owner')
         ->name('menus.destroy');
 
-    Route::get('/orders', fn () => Inertia::render('Orders'))
+    Route::get('/orders', [OrderController::class, 'index'])
         ->middleware('role:pegawai')
         ->name('orders.index');
+
+    Route::post('/orders', [OrderController::class, 'store'])
+        ->middleware('role:pegawai')
+        ->name('orders.store');
+
+    Route::patch('/transactions/{transaction}/table', [OrderController::class, 'updateTable'])
+        ->middleware('role:pegawai')
+        ->name('orders.updateTable');
 
     Route::get('/reports/daily', fn () => Inertia::render('ReportsDaily'))
         ->middleware('role:owner')

@@ -242,3 +242,133 @@ Akses lintas role ditolak `403`. URL dan nama route tidak berubah saat isi halam
 | Tanggal | Perubahan |
 |---|---|
 | 14 November 2026 | Draf awal untuk Fase 2 (UC-01) |
+| 17 November 2026 | Menambahkan kontrak UC-03 (Fase 4) |
+
+---
+
+## 8. UC-03 — Memasukkan Pesanan Pelanggan (Fase 4)
+
+### 8.1 Route
+
+| Method | Path | Name | Middleware | Respons |
+|---|---|---|---|---|
+| `GET` | `/orders` | `orders.index` | `auth`, `role:pegawai` | Inertia `Orders` |
+| `POST` | `/orders` | `orders.store` | `auth`, `role:pegawai` | Redirect sukses / kembali dengan `errors` |
+| `PATCH` | `/transactions/{transaction}/table` | `orders.updateTable` | `auth`, `role:pegawai` | Redirect sukses / kembali dengan `errors` |
+
+Akses lintas role ditolak `403`; akses tanpa sesi diarahkan ke `/login`.
+
+### 8.2 `GET /orders`
+
+Props halaman:
+
+| Prop | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `menus` | `MenuItem[]` | ya | Menu aktif (belum soft delete), urut kategori lalu nama |
+| `transactions` | `TransactionDisplay[]` | ya | Transaksi hari berjalan WIB, `id` menurun, maks. 50 |
+
+`TransactionDisplay` berisi `id`, `code`, `table_number`, `transaction_date` (`YYYY-MM-DD`), `total_amount`, `payment_status`, `created_at` (ISO 8601), dan `items` (daftar `TransactionItemDisplay`).
+
+Elemen UI: nomor meja, daftar menu dengan pengubah jumlah (+/−), total, tombol **Simpan Pesanan** dan **Batal**; daftar transaksi hari ini dengan aksi **Ubah** nomor meja.
+
+### 8.3 `POST /orders` — request
+
+```json
+{
+  "table_number": 5,
+  "items": [
+    { "menu_id": 1, "quantity": 2 },
+    { "menu_id": 2, "quantity": 1 }
+  ]
+}
+```
+
+| Field | Tipe | Wajib | Aturan |
+|---|---|---|---|
+| `table_number` | integer | ya | > 0 |
+| `items` | array | ya | minimal 1 elemen |
+| `items.*.menu_id` | integer | ya | ada di `menus` dan belum dihapus |
+| `items.*.quantity` | integer | ya | > 0 |
+
+Perhitungan **seluruhnya di server**: `subtotal = unit_price × quantity`, `total = Σ subtotal`, dengan `unit_price` diambil dari basis data. Harga dari klien diabaikan.
+
+Pesan validasi: "Nomor meja wajib diisi.", "Nomor meja harus lebih dari nol.", "Pesanan harus memiliki minimal satu item.", "Menu wajib dipilih.", "Menu tidak ditemukan.", "Jumlah wajib diisi.", "Jumlah harus lebih dari nol."
+
+### 8.4 Perilaku server
+
+1. `StoreOrderRequest` memvalidasi bentuk dan isi input.
+2. `OrderService::createOrder` membuka `DB::transaction`:
+   - mengambil menu per `menu_id` (query Eloquent, otomatis mengecualikan soft delete);
+   - menghitung subtotal/total;
+   - membuat `Transaction` dengan `payment_status = Belum Lunas`, `transaction_date` dari `now('Asia/Jakarta')`, `code` dari sequence `transaction_code_seq`;
+   - membuat `TransactionItem` dengan snapshot `menu_name` dan `unit_price`.
+3. Kegagalan apa pun (menu tak tersedia, galat DB) menggelindingkan transaksi: tidak ada transaksi parsial.
+4. Redirect `303` ke `orders.index` dengan `flash.success`: "Pesanan berhasil disimpan."
+
+### 8.5 Respons
+
+| Kondisi | HTTP | Tujuan | Pesan |
+|---|---|---|---|
+| Sukses | `303` | `/orders` | `flash.success`: "Pesanan berhasil disimpan." |
+| Validasi gagal | `302` | kembali ke `/orders` | `errors` per field |
+| Menu tak tersedia | `302` | kembali ke `/orders` | `errors.items`: "Menu tidak tersedia atau sudah dihapus." |
+| Gangguan sistem | `302` | kembali ke `/orders` | `errors.items`: "Pesanan tidak dapat disimpan untuk sementara waktu…" |
+| Owner mengakses | `403` | — | — |
+
+### 8.6 `PATCH /transactions/{transaction}/table` — request
+
+```json
+{ "table_number": 8 }
+```
+
+| Field | Tipe | Wajib | Aturan |
+|---|---|---|---|
+| `table_number` | integer | ya | > 0 |
+
+Hanya `table_number` yang berubah; item, harga, dan total tidak disentuh. Sukses → `303` ke `/orders` dengan `flash.success`: "Nomor meja berhasil diperbarui."
+
+### 8.7 Tipe TypeScript
+
+```ts
+export interface MenuItem {
+    id: number;
+    name: string;
+    price: number;
+    category: 'Makanan' | 'Minuman';
+    description: string | null;
+    image_path: string | null;
+    image_url: string | null;
+}
+
+export interface TransactionItemDisplay {
+    id: number;
+    menu_name: string;
+    unit_price: number;
+    quantity: number;
+    subtotal: number;
+}
+
+export interface TransactionDisplay {
+    id: number;
+    code: string;
+    table_number: number;
+    transaction_date: string;
+    total_amount: number;
+    payment_status: 'Belum Lunas' | 'Lunas';
+    created_at: string;
+    items: TransactionItemDisplay[];
+}
+
+export interface OrdersPageProps extends SharedProps {
+    menus: MenuItem[];
+    transactions: TransactionDisplay[];
+}
+```
+
+### 8.8 State UI
+
+- Tombol **Simpan Pesanan** dinonaktifkan selama `form.processing` atau keranjang kosong (anti double-submit).
+- Tombol **Batal** mengosongkan keranjang tanpa mengirim request.
+- Total ditampilkan `Rp15.000` (tanpa desimal) dan dihitung di klien hanya untuk pratinjau; nilai resmi tetap dari server.
+- Ubah nomor meja: klik **Ubah**, isi nomor baru, **Simpan**/**Batal**.
+

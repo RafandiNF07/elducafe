@@ -345,13 +345,21 @@ Nomor fase mengikuti §21 `README.md` dan dipetakan ke jadwal proposal 12 minggu
 
 ### Fase 4 — UC-03 Pemesanan *(Minggu 7–8)*
 
-- [ ] 🔵 `GET /orders`, `POST /orders`, `PATCH /transactions/:id/table`.
-- [ ] 🔵 Kalkulasi **server-side**: subtotal = harga_satuan × jumlah; total = Σ subtotal (harga dari DB, bukan dari klien).
-- [ ] 🔵 Status awal `Belum Lunas`; kode transaksi dari sequence; nomor meja wajib (> 0).
-- [ ] 🔵 Validasi: menu tersedia & belum dihapus, jumlah > 0; snapshot nama & harga saat simpan.
-- [ ] 🔵 Perubahan nomor meja hanya untuk transaksi tersimpan, tanpa mengubah item/harga/total.
-- [ ] 🟢 UI kasir: daftar menu, jumlah, nomor meja, total tampil jelas, tombol Simpan/Batal; anti double-submit.
-- [ ] 🔵 Tes: satu item, banyak item, ubah jumlah, batal, ubah meja, jumlah 0/negatif, menu tak tersedia, meja kosong/0, gagal simpan, snapshot harga.
+- [x] 🔵 `GET /orders`, `POST /orders`, `PATCH /transactions/:id/table`.
+- [x] 🔵 Kalkulasi **server-side**: subtotal = harga_satuan × jumlah; total = Σ subtotal (harga dari DB, bukan dari klien).
+- [x] 🔵 Status awal `Belum Lunas`; kode transaksi dari sequence; nomor meja wajib (> 0).
+- [x] 🔵 Validasi: menu tersedia & belum dihapus, jumlah > 0; snapshot nama & harga saat simpan.
+- [x] 🔵 Perubahan nomor meja hanya untuk transaksi tersimpan, tanpa mengubah item/harga/total.
+- [x] 🟢 UI kasir: daftar menu, jumlah, nomor meja, total tampil jelas, tombol Simpan/Batal; anti double-submit.
+- [x] 🔵 Tes: satu item, banyak item, ubah jumlah, batal, ubah meja, jumlah 0/negatif, menu tak tersedia, meja kosong/0, gagal simpan, snapshot harga.
+
+> **Status Fase 4 (17 November 2026):** selesai. UC-03 sudah tersedia melalui
+> Inertia dengan `OrderService` yang memastikan kalkulasi total dilakukan di server
+> (mengambil price dari basis data, bukan dari klien), snapshot menu_name/unit_price
+> saat transaksi disimpan, dan `DB::transaction` untuk atomisitas. Validasi
+> `StoreOrderRequest`/`UpdateTableRequest` dengan pesan error Indonesia, middleware
+> auth + role:pegawai, dan 28 test case (92 assertions) yang berjalan pada
+> PostgreSQL. Total suite: 114 lulus, 380 assertions.
 
 ### Fase 5 — UC-04 Status pembayaran *(Minggu 8)*
 
