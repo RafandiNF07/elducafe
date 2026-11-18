@@ -115,6 +115,10 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
         });
     };
 
+    const removeItem = (menuId: number) => {
+        setCart((current) => current.filter((entry) => entry.menu.id !== menuId));
+    };
+
     const total = cart.reduce((sum, entry) => sum + entry.menu.price * entry.quantity, 0);
 
     const submitOrder = () => {
@@ -190,27 +194,6 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
                         </p>
                     )}
 
-                    <div className="flex flex-wrap items-center justify-between gap-4">
-                        <label htmlFor="order-table" className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-700">
-                            Nomor Meja
-                            <input
-                                id="order-table"
-                                name="table_number"
-                                type="number"
-                                inputMode="numeric"
-                                min={1}
-                                step={1}
-                                required
-                                value={tableNumber}
-                                onChange={(event) => setTableNumber(event.target.value)}
-                                className="h-11 w-24 rounded-xl border border-slate-300 px-3 text-lg text-slate-900 outline-none transition placeholder:text-base placeholder:text-slate-400 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100"
-                                placeholder="5"
-                                aria-label="Nomor meja"
-                            />
-                        </label>
-                        <p className="text-sm font-semibold text-slate-600">Pilih menu yang dipesan</p>
-                    </div>
-
                     {errors.table_number && (
                         <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
                             {errors.table_number}
@@ -233,127 +216,186 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
                             </p>
                         ))}
 
-                    <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:flex-row sm:items-center">
-                        <input
-                            type="search"
-                            value={search}
-                            onChange={(event) => setSearch(event.target.value)}
-                            placeholder="Cari menu…"
-                            aria-label="Cari menu"
-                            className="h-11 w-full rounded-xl border border-slate-300 px-4 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100 sm:max-w-xs"
-                        />
-                        <div className="grid grid-cols-3 gap-1 sm:flex">
-                            {(['Semua', 'Makanan', 'Minuman'] as const).map((category) => (
-                                <button
-                                    key={category}
-                                    type="button"
-                                    onClick={() => setCategoryFilter(category)}
-                                    aria-pressed={categoryFilter === category}
-                                    className={
-                                        categoryFilter === category
-                                            ? 'min-h-11 rounded-xl bg-emerald-700 px-3 py-2 text-sm font-semibold text-white'
-                                            : 'min-h-11 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200'
-                                    }
-                                >
-                                    {category}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    {menus.length === 0 ? (
-                        <p className="py-8 text-center text-sm text-slate-500">
-                            Belum ada menu tersedia. Hubungi Owner untuk mengelola menu.
-                        </p>
-                    ) : filteredMenus.length === 0 ? (
-                        <p className="py-8 text-center text-sm text-slate-500">
-                            Menu tidak ditemukan. Coba kata kunci atau kategori lain.
-                        </p>
-                    ) : (
-                        <>
-                            <div className="hidden overflow-x-auto md:block">
-                                <table className="w-full text-sm">
-                                    <thead>
-                                        <tr className="border-t border-slate-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                            <th className="px-4 py-3">Foto</th>
-                                            <th className="px-4 py-3">Nama Menu</th>
-                                            <th className="px-4 py-3">Kategori</th>
-                                            <th className="px-4 py-3">Harga</th>
-                                            <th className="px-4 py-3">Jumlah</th>
-                                            <th className="px-4 py-3 text-right">Subtotal</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-200">
-                                        {filteredMenus.map((menu) => {
-                                            const entry = cart.find((item) => item.menu.id === menu.id);
-                                            const quantity = entry?.quantity ?? 0;
-
-                                            return (
-                                                <tr key={menu.id}>
-                                                    <td className="px-4 py-3">
-                                                        <MenuThumb menu={menu} />
-                                                    </td>
-                                                    <td className="px-4 py-3 font-semibold text-slate-900">{menu.name}</td>
-                                                    <td className="px-4 py-3">
-                                                        <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">
-                                                            {menu.category}
-                                                        </span>
-                                                    </td>
-                                                    <td className="px-4 py-3 text-slate-700">{formatRupiah(menu.price)}</td>
-                                                    <td className="px-4 py-3">
-                                                        <QuantityStepper
-                                                            menu={menu}
-                                                            quantity={quantity}
-                                                            onChange={(delta) => addItem(menu, delta)}
-                                                        />
-                                                    </td>
-                                                    <td className="px-4 py-3 text-right font-medium text-emerald-700">
-                                                        {quantity > 0 ? formatRupiah(menu.price * quantity) : '—'}
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
+                    <div className="grid gap-6 lg:grid-cols-3">
+                        <div className="flex flex-col gap-4 lg:col-span-2">
+                            <div className="flex flex-wrap items-center justify-between gap-4 lg:hidden">
+                                <label htmlFor="order-table" className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-700">
+                                    Nomor Meja
+                                    <input
+                                        id="order-table"
+                                        name="table_number"
+                                        type="number"
+                                        inputMode="numeric"
+                                        min={1}
+                                        step={1}
+                                        required
+                                        value={tableNumber}
+                                        onChange={(event) => setTableNumber(event.target.value)}
+                                        className="h-11 w-24 rounded-xl border border-slate-300 px-3 text-lg text-slate-900 outline-none transition placeholder:text-base placeholder:text-slate-400 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100"
+                                        placeholder="5"
+                                        aria-label="Nomor meja"
+                                    />
+                                </label>
+                                <p className="text-sm font-semibold text-slate-600">Pilih menu yang dipesan</p>
                             </div>
 
-                            <div className="space-y-3 md:hidden">
-                                {filteredMenus.map((menu) => {
-                                    const entry = cart.find((item) => item.menu.id === menu.id);
-                                    const quantity = entry?.quantity ?? 0;
+                            <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:flex-row sm:items-center">
+                                <input
+                                    type="search"
+                                    value={search}
+                                    onChange={(event) => setSearch(event.target.value)}
+                                    placeholder="Cari menu…"
+                                    aria-label="Cari menu"
+                                    className="h-11 w-full rounded-xl border border-slate-300 px-4 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100 sm:max-w-xs"
+                                />
+                                <div className="grid grid-cols-3 gap-1 sm:flex">
+                                    {(['Semua', 'Makanan', 'Minuman'] as const).map((category) => (
+                                        <button
+                                            key={category}
+                                            type="button"
+                                            onClick={() => setCategoryFilter(category)}
+                                            aria-pressed={categoryFilter === category}
+                                            className={
+                                                categoryFilter === category
+                                                    ? 'min-h-11 rounded-xl bg-emerald-700 px-3 py-2 text-sm font-semibold text-white'
+                                                    : 'min-h-11 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200'
+                                            }
+                                        >
+                                            {category}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
 
-                                    return (
-                                        <article key={menu.id} className="rounded-2xl border border-slate-200 p-4">
-                                            <div className="flex items-start gap-3">
-                                                <MenuThumb menu={menu} />
-                                                <div className="min-w-0 flex-1">
-                                                    <p className="font-semibold text-slate-900">{menu.name}</p>
-                                                    <div className="mt-1 flex flex-wrap items-center gap-2">
-                                                        <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">
-                                                            {menu.category}
-                                                        </span>
-                                                        <span className="text-sm text-slate-600">{formatRupiah(menu.price)}</span>
+                            {menus.length === 0 ? (
+                                <p className="py-8 text-center text-sm text-slate-500">
+                                    Belum ada menu tersedia. Hubungi Owner untuk mengelola menu.
+                                </p>
+                            ) : filteredMenus.length === 0 ? (
+                                <p className="py-8 text-center text-sm text-slate-500">
+                                    Menu tidak ditemukan. Coba kata kunci atau kategori lain.
+                                </p>
+                            ) : (
+                                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                                    {filteredMenus.map((menu) => {
+                                        const entry = cart.find((item) => item.menu.id === menu.id);
+                                        const quantity = entry?.quantity ?? 0;
+
+                                        return (
+                                            <article key={menu.id} className="flex flex-col gap-3 rounded-2xl border border-slate-200 p-4">
+                                                <div className="flex items-start gap-3">
+                                                    <MenuThumb menu={menu} />
+                                                    <div className="min-w-0 flex-1">
+                                                        <p className="font-semibold text-slate-900">{menu.name}</p>
+                                                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                                                            <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">
+                                                                {menu.category}
+                                                            </span>
+                                                            <span className="text-sm text-slate-600">{formatRupiah(menu.price)}</span>
+                                                        </div>
                                                     </div>
                                                 </div>
-                                            </div>
-                                            <div className="mt-3 flex items-center justify-between gap-3">
-                                                <QuantityStepper
-                                                    menu={menu}
-                                                    quantity={quantity}
-                                                    onChange={(delta) => addItem(menu, delta)}
-                                                />
+                                                <div className="mt-auto flex items-center justify-between gap-3">
+                                                    <QuantityStepper
+                                                        menu={menu}
+                                                        quantity={quantity}
+                                                        onChange={(delta) => addItem(menu, delta)}
+                                                    />
+                                                    <p className="text-sm font-semibold text-emerald-700">
+                                                        {quantity > 0 ? formatRupiah(menu.price * quantity) : '—'}
+                                                    </p>
+                                                </div>
+                                            </article>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+
+                        <aside className="hidden flex-col gap-4 self-start rounded-2xl border border-slate-200 bg-slate-50 p-4 lg:sticky lg:top-6 lg:flex">
+                            <div>
+                                <h2 className="text-lg font-bold text-slate-950">Pesanan</h2>
+                                <label htmlFor="cart-table" className="mt-3 block text-sm font-semibold text-slate-700">
+                                    Nomor Meja
+                                </label>
+                                <input
+                                    id="cart-table"
+                                    name="table_number"
+                                    type="number"
+                                    inputMode="numeric"
+                                    min={1}
+                                    step={1}
+                                    required
+                                    value={tableNumber}
+                                    onChange={(event) => setTableNumber(event.target.value)}
+                                    className="mt-1 h-11 w-full rounded-xl border border-slate-300 px-3 text-lg text-slate-900 outline-none transition placeholder:text-base placeholder:text-slate-400 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100"
+                                    placeholder="5"
+                                    aria-label="Nomor meja"
+                                />
+                            </div>
+
+                            <div className="max-h-[40vh] space-y-2 overflow-y-auto pr-1">
+                                {cart.length === 0 ? (
+                                    <p className="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-6 text-center text-sm text-slate-500">
+                                        Belum ada menu dipilih.
+                                    </p>
+                                ) : (
+                                    cart.map((entry) => (
+                                        <div key={entry.menu.id} className="rounded-xl border border-slate-200 bg-white p-3">
+                                            <div className="flex items-start justify-between gap-2">
+                                                <p className="text-sm font-semibold text-slate-900">{entry.menu.name}</p>
                                                 <p className="text-sm font-semibold text-emerald-700">
-                                                    {quantity > 0 ? formatRupiah(menu.price * quantity) : '—'}
+                                                    {formatRupiah(entry.menu.price * entry.quantity)}
                                                 </p>
                                             </div>
-                                        </article>
-                                    );
-                                })}
+                                            <div className="mt-2 flex items-center justify-between gap-2">
+                                                <QuantityStepper
+                                                    menu={entry.menu}
+                                                    quantity={entry.quantity}
+                                                    onChange={(delta) => addItem(entry.menu, delta)}
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => removeItem(entry.menu.id)}
+                                                    className="min-h-11 rounded-xl px-3 text-sm font-semibold text-red-700 transition hover:bg-red-50 active:bg-red-100"
+                                                >
+                                                    Hapus
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))
+                                )}
                             </div>
-                        </>
-                    )}
 
-                    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white p-4 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] md:static md:mt-0 md:rounded-2xl md:border md:bg-slate-50 md:p-4 md:shadow-none">
+                            <div className="border-t border-slate-200 pt-3">
+                                <p className="text-sm text-slate-600">
+                                    Total pesanan ({cart.length} menu{cart.length === 1 ? '' : 's'})
+                                </p>
+                                <p className="text-2xl font-bold text-slate-950">{formatRupiah(total)}</p>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setCart([])}
+                                    disabled={cart.length === 0 || submitting}
+                                    className="min-h-11 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.98] active:bg-slate-200 disabled:opacity-40"
+                                >
+                                    Batal
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={submitOrder}
+                                    disabled={cart.length === 0 || submitting}
+                                    className="min-h-11 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                    {submitting ? 'Menyimpan…' : 'Simpan'}
+                                </button>
+                            </div>
+                        </aside>
+                    </div>
+
+                    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white p-4 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] md:static md:mt-0 md:rounded-2xl md:border md:bg-slate-50 md:p-4 md:shadow-none lg:hidden">
                         <div className="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <div>
                                 <p className="text-sm text-slate-600">
