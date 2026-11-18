@@ -335,13 +335,18 @@ Nomor fase mengikuti §21 `README.md` dan dipetakan ke jadwal proposal 12 minggu
 
 ### Fase 3 — UC-02 Kelola data menu *(Minggu 6–7)*
 
-- [ ] 🔵 `GET /menus`, `POST /menus`, `GET /menus/:id/edit`, `PUT /menus/:id`, `DELETE /menus/:id`.
-- [ ] 🔵 Migration tambahan: `menus.description` (text, nullable) + `menus.image_path` (string, nullable) — lihat K-02/K-03.
-- [ ] 🔵 Form Request: nama (trim, wajib, unik), harga (integer > 0), kategori (`Makanan`/`Minuman`), deskripsi (opsional, maks. 500), gambar (opsional, jpg/jpeg/png/webp, maks. 2 MB).
-- [ ] 🔵 Upload gambar ke disk `MENU_IMAGE_DISK` (lokal `public`, produksi `azure`); hapus berkas lama saat gambar diganti; fallback emoji bila `image_path` kosong atau gagal dimuat.
-- [ ] 🔵 Soft delete + konfirmasi hapus di UI; menu terpakai transaksi tidak bisa dihapus permanen.
-- [ ] 🟢 UI: daftar menu, form tambah/ubah, tombol Batal, konfirmasi hapus.
-- [ ] 🔵 Tes: tambah, ubah, hapus, batal tambah/ubah/hapus, field kosong, kategori kosong, gagal simpan/hapus, akses Pegawai ditolak, upload gambar valid/invalid, fallback tanpa gambar.
+- [x] 🔵 `GET /menus`, `POST /menus`, `GET /menus/:id/edit`, `PUT /menus/:id`, `DELETE /menus/:id`.
+- [x] 🔵 Migration tambahan: `menus.description` (text, nullable) + `menus.image_path` (string, nullable) — lihat K-02/K-03.
+- [x] 🔵 Form Request: nama (trim, wajib, unik), harga (integer > 0), kategori (`Makanan`/`Minuman`), deskripsi (opsional, maks. 500), gambar (opsional, jpg/jpeg/png/webp, maks. 2 MB).
+- [x] 🔵 Upload gambar ke disk `MENU_IMAGE_DISK` (lokal `public`, produksi `azure`); hapus berkas lama saat gambar diganti; fallback emoji bila `image_path` kosong atau gagal dimuat.
+- [x] 🔵 Soft delete + konfirmasi hapus di UI; menu terpakai transaksi tidak bisa dihapus permanen.
+- [x] 🟢 UI: daftar menu, form tambah/ubah, tombol Batal, konfirmasi hapus.
+- [x] 🔵 Tes: tambah, ubah, hapus, batal tambah/ubah/hapus, field kosong, kategori kosong, gagal simpan/hapus, akses Pegawai ditolak, upload gambar valid/invalid, fallback tanpa gambar.
+
+> **Status Fase 3 (17 November 2026):** selesai dan sudah di-merge ke `main`
+> (commit `64f3a1b`). UC-02 tersedia dengan soft delete, upload foto menu ke disk
+> `menu_image`, validasi Form Request berbahasa Indonesia, dan pengujian fitur
+> pada PostgreSQL. Catatan rinci ada di `FASE_03_UC02_KELOLA_DATA_MENU.md`.
 
 ### Fase 4 — UC-03 Pemesanan *(Minggu 7–8)*
 
@@ -363,31 +368,48 @@ Nomor fase mengikuti §21 `README.md` dan dipetakan ke jadwal proposal 12 minggu
 
 ### Fase 5 — UC-04 Status pembayaran *(Minggu 8)*
 
-- [ ] 🔵 `GET /payments`, `PATCH /transactions/:id/payment`.
-- [ ] 🔵 Daftar transaksi + status; detail; ubah status dengan konfirmasi (K-01).
-- [ ] 🔵 Transisi **dua arah** `Belum Lunas ↔ Lunas` dengan alasan wajib dan audit `payment_status_histories` (dari, ke, alasan, pelaku, waktu).
-- [ ] 🔵 Migration `payment_status_histories` + relasi model; simpan riwayat dalam `DB::transaction` yang sama dengan perubahan status.
-- [ ] 🔵 Tolak perubahan tanpa alasan (minimal 5 karakter) dan tolak perubahan ke status yang sama.
-- [ ] 🔵 Penanganan kegagalan: status dan baris audit tidak berubah parsial.
-- [ ] 🟢 UI daftar + detail + modal konfirmasi dengan kolom alasan.
-- [ ] 🔵 Tes: Belum Lunas→Lunas, Lunas→Belum Lunas, alasan kosong, perubahan ke status yang sama, audit tercatat (dari/ke/alasan/pelaku), gagal simpan tidak parsial, transaksi tidak ditemukan, akses Owner ditolak, status tercermin di riwayat & rekap.
+- [x] 🔵 `GET /payments`, `PATCH /transactions/:id/payment`.
+- [x] 🔵 Daftar transaksi + status; detail; ubah status dengan konfirmasi (K-01).
+- [x] 🔵 Transisi **dua arah** `Belum Lunas ↔ Lunas` dengan alasan wajib dan audit `payment_status_histories` (dari, ke, alasan, pelaku, waktu).
+- [x] 🔵 Migration `payment_status_histories` + relasi model; simpan riwayat dalam `DB::transaction` yang sama dengan perubahan status.
+- [x] 🔵 Tolak perubahan tanpa alasan (minimal 5 karakter) dan tolak perubahan ke status yang sama.
+- [x] 🔵 Penanganan kegagalan: status dan baris audit tidak berubah parsial.
+- [x] 🟢 UI daftar + detail + modal konfirmasi dengan kolom alasan.
+- [x] 🔵 Tes: Belum Lunas→Lunas, Lunas→Belum Lunas, alasan kosong, perubahan ke status yang sama, audit tercatat (dari/ke/alasan/pelaku), gagal simpan tidak parsial, transaksi tidak ditemukan, akses Owner ditolak, status tercermin di riwayat & rekap.
+
+> **Status Fase 5 (18 November 2026):** selesai. UC-04 memakai `PaymentService`
+> dengan `lockForUpdate` + `DB::transaction`, audit `payment_status_histories`,
+> validasi `UpdatePaymentRequest` (alasan 5–255 karakter), dan halaman
+> `Payments.tsx` dengan detail serta modal konfirmasi. 16 test case
+> (103 assertions) pada PostgreSQL.
 
 ### Fase 6 — UC-05 Riwayat transaksi *(Minggu 8–9)*
 
-- [ ] 🔵 `GET /transactions`, `GET /transactions/:id`.
-- [ ] 🔵 Daftar (tabel) + detail (menu, jumlah, nomor meja, total, status); empty state "Belum terdapat riwayat transaksi".
-- [ ] 🔵 Baca-saja; filter tanggal opsional (DK-09).
-- [ ] 🟢 UI daftar + detail + empty state.
-- [ ] 🔵 Tes: daftar berisi data, detail, kosong, gagal ambil, akses Owner & Pegawai, status terbaru, data tidak berubah saat dibuka.
+- [x] 🔵 `GET /transactions`, `GET /transactions/:id`.
+- [x] 🔵 Daftar (tabel) + detail (menu, jumlah, nomor meja, total, status); empty state "Belum terdapat riwayat transaksi".
+- [x] 🔵 Baca-saja; filter tanggal opsional (DK-09).
+- [x] 🟢 UI daftar + detail + empty state.
+- [x] 🔵 Tes: daftar berisi data, detail, kosong, gagal ambil, akses Owner & Pegawai, status terbaru, data tidak berubah saat dibuka.
+
+> **Status Fase 6 (18 November 2026):** selesai. Riwayat menampilkan seluruh
+> transaksi dengan pagination 20 baris, filter tanggal opsional yang tidak valid
+> diabaikan, detail baca-saja, dan empty state. 14 test case (173 assertions)
+> pada PostgreSQL.
 
 ### Fase 7 — UC-06 Rekapitulasi pendapatan *(Minggu 9)*
 
-- [ ] 🔵 `GET /reports/daily` (hanya Owner).
-- [ ] 🔵 Agregasi per `transaction_date` hari berjalan WIB; tiga nilai: Total Nilai Transaksi, Total Lunas, Total Belum Lunas.
-- [ ] 🔵 Zero state: tiga nilai `Rp0` bila belum ada transaksi hari ini.
-- [ ] 🔵 Label UI sesuai DK-10; format rupiah `Rp15.000` tanpa desimal.
-- [ ] 🟢 UI kartu/ringkasan tiga nilai + empty state.
-- [ ] 🔵 Tes: campuran (95.000/70.000/25.000), hanya Lunas, hanya Belum Lunas, kosong, transaksi tanggal lain tidak ikut, gagal ambil, gagal hitung, akses Pegawai ditolak, batas pergantian hari WIB.
+- [x] 🔵 `GET /reports/daily` (hanya Owner).
+- [x] 🔵 Agregasi per `transaction_date` hari berjalan WIB; tiga nilai: Total Nilai Transaksi, Total Lunas, Total Belum Lunas.
+- [x] 🔵 Zero state: tiga nilai `Rp0` bila belum ada transaksi hari ini.
+- [x] 🔵 Label UI sesuai DK-10; format rupiah `Rp15.000` tanpa desimal.
+- [x] 🟢 UI kartu/ringkasan tiga nilai + empty state.
+- [x] 🔵 Tes: campuran (95.000/70.000/25.000), hanya Lunas, hanya Belum Lunas, kosong, transaksi tanggal lain tidak ikut, gagal ambil, gagal hitung, akses Pegawai ditolak, batas pergantian hari WIB.
+
+> **Status Fase 7 (18 November 2026):** selesai. `ReportService` menghitung
+> agregat dengan SQL (`SUM`/`CASE`) pada tanggal WIB hari berjalan; halaman
+> `ReportsDaily.tsx` menampilkan tiga kartu dan zero state. 9 test case
+> (106 assertions) pada PostgreSQL, termasuk batas pergantian hari WIB.
+> Total suite proyek: **159 lulus, 785 assertions**.
 
 ### Fase 8 — Pengerasan (hardening) *(Minggu 9–10)*
 

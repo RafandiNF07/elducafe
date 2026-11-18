@@ -84,10 +84,24 @@ class Transaction extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /**
+     * @return HasMany<PaymentStatusHistory, $this>
+     */
+    public function paymentStatusHistories(): HasMany
+    {
+        return $this->hasMany(PaymentStatusHistory::class);
+    }
+
     #[Scope]
     protected function todayWib(Builder $query): void
     {
         $query->where('transaction_date', now('Asia/Jakarta')->toDateString());
+    }
+
+    #[Scope]
+    protected function onDate(Builder $query, string $date): void
+    {
+        $query->where('transaction_date', $date);
     }
 
     #[Scope]

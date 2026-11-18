@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Menu;
+use App\Models\PaymentStatusHistory;
 use App\Models\Transaction;
 use App\Models\TransactionItem;
 use App\Models\User;
@@ -13,6 +14,7 @@ it('membuat tabel inti tanpa tabel framework yang tidak dipakai', function () {
         ->and(Schema::hasTable('menus'))->toBeTrue()
         ->and(Schema::hasTable('transactions'))->toBeTrue()
         ->and(Schema::hasTable('transaction_items'))->toBeTrue()
+        ->and(Schema::hasTable('payment_status_histories'))->toBeTrue()
         ->and(Schema::hasTable('cache'))->toBeTrue()
         ->and(Schema::hasTable('cache_locks'))->toBeTrue()
         ->and(Schema::hasTable('sessions'))->toBeFalse()
@@ -85,6 +87,25 @@ it('menolak status pembayaran di luar Belum Lunas dan Lunas', function () {
     expect(fn () => Transaction::factory()->create([
         'payment_status' => 'Batal',
         'created_by' => $user->id,
+    ]))->toThrow(QueryException::class);
+});
+
+it('menolak riwayat perubahan status ke status yang sama', function () {
+    expect(fn () => PaymentStatusHistory::factory()->create([
+        'from_status' => Transaction::STATUS_LUNAS,
+        'to_status' => Transaction::STATUS_LUNAS,
+    ]))->toThrow(QueryException::class);
+});
+
+it('menolak riwayat perubahan dengan status tidak dikenal', function () {
+    expect(fn () => PaymentStatusHistory::factory()->create([
+        'to_status' => 'Batal',
+    ]))->toThrow(QueryException::class);
+});
+
+it('menolak alasan audit yang kurang dari lima karakter', function () {
+    expect(fn () => PaymentStatusHistory::factory()->create([
+        'reason' => 'ok',
     ]))->toThrow(QueryException::class);
 });
 

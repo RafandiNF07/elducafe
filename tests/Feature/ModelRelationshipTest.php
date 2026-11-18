@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Menu;
+use App\Models\PaymentStatusHistory;
 use App\Models\Transaction;
 use App\Models\TransactionItem;
 use App\Models\User;
@@ -69,4 +70,21 @@ it('mengenali peran owner dan pegawai', function () {
         ->and(User::factory()->owner()->make()->isPegawai())->toBeFalse()
         ->and(User::factory()->pegawai()->make()->isPegawai())->toBeTrue()
         ->and(User::factory()->pegawai()->make()->isOwner())->toBeFalse();
+});
+
+it('menghubungkan transaksi dengan riwayat status pembayaran dan pelakunya', function () {
+    $pegawai = User::factory()->pegawai()->create();
+    $transaction = Transaction::factory()->create();
+
+    $history = PaymentStatusHistory::factory()->create([
+        'transaction_id' => $transaction->id,
+        'from_status' => Transaction::STATUS_BELUM_LUNAS,
+        'to_status' => Transaction::STATUS_LUNAS,
+        'reason' => 'Pembayaran tunai diterima',
+        'changed_by' => $pegawai->id,
+    ]);
+
+    expect($history->transaction->is($transaction))->toBeTrue()
+        ->and($history->changedBy->is($pegawai))->toBeTrue()
+        ->and($transaction->paymentStatusHistories->contains($history))->toBeTrue();
 });

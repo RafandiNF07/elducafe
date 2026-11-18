@@ -1,5 +1,6 @@
 import { Head, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
+import AppNav from '../components/AppNav';
 import type { SharedProps } from '../types';
 
 interface MenuItem {
@@ -123,6 +124,8 @@ export default function Menus({ auth, flash, errors, menus }: MenusProps) {
 
             <main className="min-h-screen bg-slate-100 p-6">
                 <section className="mx-auto flex max-w-6xl flex-col gap-6 rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
+                    {auth.user && <AppNav user={auth.user} />}
+
                     <div>
                         <p className="text-sm font-semibold text-emerald-700">Halo, {auth.user?.name}</p>
                         <h1 className="mt-2 text-3xl font-bold text-slate-950">Kelola Menu</h1>

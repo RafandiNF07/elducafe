@@ -3,9 +3,11 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\MenuController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\ReportController;
+use App\Http\Controllers\TransactionController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
 Route::redirect('/', '/login')->name('home');
 
@@ -65,7 +67,21 @@ Route::middleware('auth')->group(function () {
         ->middleware('role:pegawai')
         ->name('orders.updateTable');
 
-    Route::get('/reports/daily', fn () => Inertia::render('ReportsDaily'))
+    Route::get('/payments', [PaymentController::class, 'index'])
+        ->middleware('role:pegawai')
+        ->name('payments.index');
+
+    Route::patch('/transactions/{transaction}/payment', [PaymentController::class, 'update'])
+        ->middleware('role:pegawai')
+        ->name('payments.update');
+
+    Route::get('/transactions', [TransactionController::class, 'index'])
+        ->name('transactions.index');
+
+    Route::get('/transactions/{transaction}', [TransactionController::class, 'show'])
+        ->name('transactions.show');
+
+    Route::get('/reports/daily', [ReportController::class, 'daily'])
         ->middleware('role:owner')
         ->name('reports.daily');
 });

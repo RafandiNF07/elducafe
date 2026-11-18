@@ -2,7 +2,12 @@
 
 **Status:** Draf untuk disepakati Programmer dan Desainer, 14 November 2026.
 **Acuan:** proposal, UC-01 specification/scenario, `PLAN.md` §7.1 (K-04–K-07), BR-01–BR-03, BR-16.
-**Ruang lingkup dokumen ini:** Fase 2 (UC-01 Autentikasi). Use case lain ditambahkan pada fase masing-masing.
+**Ruang lingkup dokumen ini:** kontrak halaman dan request/response per use case, dimulai dari Fase 2 (UC-01) dan dilengkapi pada fase berikutnya (UC-02–UC-06).
+
+> **Catatan frontend:** halaman React saat ini adalah implementasi fungsional MVP
+> (Fase 3–7). Tim frontend dapat mengganti tampilan dan styling selama **route,
+> nama komponen Inertia, nama props, dan bentuk payload** pada dokumen ini tetap
+> dipertahankan agar backend dan pengujian tidak berubah.
 
 ---
 
@@ -243,6 +248,7 @@ Akses lintas role ditolak `403`. URL dan nama route tidak berubah saat isi halam
 |---|---|
 | 14 November 2026 | Draf awal untuk Fase 2 (UC-01) |
 | 17 November 2026 | Menambahkan kontrak UC-03 (Fase 4) |
+| 18 November 2026 | Menambahkan kontrak UC-04, UC-05, dan UC-06 (Fase 5–7) |
 
 ---
 
@@ -370,4 +376,224 @@ export interface OrdersPageProps extends SharedProps {
 - Tombol **Batal** mengosongkan keranjang tanpa mengirim request.
 - Total ditampilkan `Rp15.000` (tanpa desimal) dan dihitung di klien hanya untuk pratinjau; nilai resmi tetap dari server.
 - Ubah nomor meja: klik **Ubah**, isi nomor baru, **Simpan**/**Batal**.
+
+---
+
+## 9. UC-04 — Mengubah Status Pembayaran (Fase 5)
+
+### 9.1 Route dan akses
+
+| Method | Path | Name | Middleware | Respons |
+|---|---|---|---|---|
+| `GET` | `/payments` | `payments.index` | `auth`, `role:pegawai` | Inertia `Payments` |
+| `PATCH` | `/transactions/{transaction}/payment` | `payments.update` | `auth`, `role:pegawai` | Redirect sukses / kembali dengan `errors` |
+
+| Path | Tamu | Owner | Pegawai |
+|---|---:|---:|---:|
+| `/payments` | redirect | `403` | ya |
+| `PATCH /transactions/{id}/payment` | redirect | `403` | ya |
+
+### 9.2 `GET /payments`
+
+Props halaman:
+
+| Prop | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `transactions` | `PaymentTransactionDisplay[]` | ya | Transaksi tersimpan, `id` menurun, maks. 100 |
+| `loadError` | `string \| null` | tidak | Pesan bila daftar gagal diambil |
+
+`PaymentTransactionDisplay` berisi field `TransactionDisplay` ditambah `creator` (nama pegawai pembuat) dan `histories` (riwayat perubahan status, terbaru lebih dahulu): `id`, `from_status`, `to_status`, `reason`, `changed_by` (nama), `created_at`.
+
+Elemen UI: tabel kode, tanggal, meja, total, status; tombol **Detail** membuka modal berisi rincian item, total, riwayat perubahan status, serta form status baru + alasan. Perubahan wajib melewati modal konfirmasi.
+
+### 9.3 `PATCH /transactions/{transaction}/payment` — request
+
+```json
+{
+  "payment_status": "Lunas",
+  "reason": "Pembayaran tunai sudah diterima"
+}
+```
+
+| Field | Tipe | Wajib | Aturan |
+|---|---|---|---|
+| `payment_status` | string | ya | `Belum Lunas` atau `Lunas`, berbeda dari status saat ini |
+| `reason` | string | ya | Di-`trim`, 5–255 karakter |
+
+Pesan validasi: "Status pembayaran wajib dipilih.", "Status pembayaran hanya boleh 'Belum Lunas' atau 'Lunas'.", "Alasan perubahan wajib diisi.", "Alasan perubahan minimal 5 karakter.", "Alasan perubahan maksimal 255 karakter."
+
+### 9.4 Perilaku server
+
+1. `UpdatePaymentRequest` memvalidasi bentuk dan isi input.
+2. `PaymentService::updateStatus` membuka `DB::transaction`, mengunci baris transaksi (`lockForUpdate`), lalu:
+   - menolak status yang sama dengan pesan "Status pembayaran sudah {status}.";
+   - membuat baris `payment_status_histories` (dari, ke, alasan, pelaku, waktu);
+   - memperbarui `transactions.payment_status`.
+3. Status dan baris audit berada dalam transaksi yang sama; kegagalan tidak boleh parsial.
+4. Transisi berlaku dua arah `Belum Lunas ↔ Lunas` (K-01).
+
+### 9.5 Respons
+
+| Kondisi | HTTP | Tujuan | Pesan |
+|---|---|---|---|
+| Sukses | `303` | `/payments` | `flash.success`: "Status {code} berhasil diperbarui menjadi {status}." |
+| Validasi gagal | `302` | kembali | `errors` per field |
+| Status sama | `302` | kembali | `errors.payment_status`: "Status pembayaran sudah {status}." |
+| Gangguan sistem | `302` | kembali | `errors.payment_status`: "Status pembayaran tidak dapat diperbarui untuk sementara waktu…" |
+| Transaksi tidak ditemukan | `404` | — | — |
+| Owner mengakses | `403` | — | — |
+
+### 9.6 Tipe TypeScript
+
+```ts
+export interface PaymentHistoryDisplay {
+    id: number;
+    from_status: 'Belum Lunas' | 'Lunas';
+    to_status: 'Belum Lunas' | 'Lunas';
+    reason: string;
+    changed_by: string | null;
+    created_at: string | null;
+}
+
+export interface PaymentTransactionDisplay extends TransactionDisplay {
+    histories: PaymentHistoryDisplay[];
+}
+
+export interface PaymentsPageProps extends SharedProps {
+    transactions: PaymentTransactionDisplay[];
+    loadError?: string | null;
+}
+```
+
+### 9.7 State UI
+
+- Tombol **Ubah Status** non-aktif bila status baru sama dengan status saat ini atau alasan kurang dari 5 karakter.
+- Modal konfirmasi menampilkan kode, status asal, status tujuan, dan alasan sebelum menyimpan.
+- Tombol konfirmasi menampilkan status loading dan tidak dapat diklik ganda.
+- Setelah sukses, modal ditutup dan daftar memuat status terbaru dari server.
+
+---
+
+## 10. UC-05 — Melihat Riwayat Transaksi (Fase 6)
+
+### 10.1 Route dan akses
+
+| Method | Path | Name | Middleware | Respons |
+|---|---|---|---|---|
+| `GET` | `/transactions` | `transactions.index` | `auth` | Inertia `Transactions` |
+| `GET` | `/transactions/{transaction}` | `transactions.show` | `auth` | Inertia `Transactions` dengan `selected` |
+
+Owner dan Pegawai sama-sama boleh mengakses. Tamu diarahkan ke `/login`. Halaman bersifat **baca-saja**; tidak ada route ubah/hapus data riwayat.
+
+### 10.2 `GET /transactions`
+
+Query opsional: `?date=YYYY-MM-DD` (DK-09). Nilai tanggal tidak valid diabaikan dan dianggap tanpa filter.
+
+Props halaman:
+
+| Prop | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `transactions` | `TransactionPaginator \| null` | ya | `null` bila gagal mengambil data |
+| `filterDate` | `string \| null` | ya | Tanggal filter aktif (`YYYY-MM-DD`) |
+| `selected` | `TransactionDisplay \| null` | ya | Terisi pada `GET /transactions/{id}` |
+| `loadError` | `string \| null` | tidak | Pesan bila daftar gagal diambil |
+
+`TransactionPaginator` berisi `data`, `links`, `current_page`, `last_page`, `from`, `to`, dan `total`. Daftar diurutkan tanggal lalu `id` menurun, 20 baris per halaman, dan mempertahankan query filter pada tautan halaman.
+
+`TransactionDisplay` sama dengan kontrak UC-03, ditambah `creator` (nama pembuat) yang bersifat opsional.
+
+### 10.3 `GET /transactions/{transaction}`
+
+- Memuat transaksi tersimpan beserta item dan pembuatnya.
+- Menampilkan detail: daftar menu, harga satuan, jumlah, subtotal, nomor meja, total, status pembayaran terbaru, dan waktu pencatatan.
+- Transaksi tidak ditemukan → `404`.
+- Membuka detail tidak mengubah data apa pun.
+
+### 10.4 Empty state dan kegagalan
+
+- Tidak ada transaksi → teks "Belum terdapat riwayat transaksi."
+- Gagal mengambil data → `loadError`: "Riwayat transaksi tidak dapat ditampilkan untuk sementara waktu…" dan `transactions` bernilai `null`.
+
+### 10.5 Tipe TypeScript
+
+```ts
+export interface PaginationLink {
+    url: string | null;
+    label: string;
+    active: boolean;
+}
+
+export interface TransactionPaginator {
+    data: TransactionDisplay[];
+    links: PaginationLink[];
+    current_page: number;
+    last_page: number;
+    from: number | null;
+    to: number | null;
+    total: number;
+}
+
+export interface TransactionsPageProps extends SharedProps {
+    transactions: TransactionPaginator | null;
+    filterDate: string | null;
+    selected: TransactionDisplay | null;
+    loadError?: string | null;
+}
+```
+
+---
+
+## 11. UC-06 — Melihat Rekapitulasi Pendapatan (Fase 7)
+
+### 11.1 Route dan akses
+
+| Method | Path | Name | Middleware | Respons |
+|---|---|---|---|---|
+| `GET` | `/reports/daily` | `reports.daily` | `auth`, `role:owner` | Inertia `ReportsDaily` |
+
+Pegawai → `403`; tamu → redirect `/login`.
+
+### 11.2 Props halaman
+
+| Prop | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `summary` | `DailySummary \| null` | ya | `null` bila gagal menghitung |
+| `loadError` | `string \| null` | tidak | Pesan bila rekapitulasi gagal |
+
+```ts
+export interface DailySummary {
+    date: string;
+    total_amount: number;
+    paid_amount: number;
+    unpaid_amount: number;
+    transaction_count: number;
+}
+
+export interface ReportsDailyPageProps extends SharedProps {
+    summary: DailySummary | null;
+    loadError?: string | null;
+}
+```
+
+### 11.3 Perilaku server
+
+1. `ReportService::dailySummary` memakai tanggal hari berjalan `now('Asia/Jakarta')` (BR-18, DK-08).
+2. Agregasi SQL menghitung `total_amount` (semua status), `paid_amount` (hanya `Lunas`), `unpaid_amount` (hanya `Belum Lunas`), dan `transaction_count`.
+3. Nilai uang dikembalikan sebagai integer rupiah.
+4. Tanpa transaksi hari ini → ketiga nilai `0` dan `transaction_count` `0` (BR-22).
+5. Transaksi tanggal lain tidak dihitung.
+
+### 11.4 UI
+
+- Tiga kartu: **Total Nilai Transaksi**, **Total Lunas**, **Total Belum Lunas** (label sesuai DK-10).
+- Format rupiah `Rp15.000` tanpa desimal.
+- Empty state: "Belum ada transaksi pada hari ini. Ketiga nilai rekapitulasi ditampilkan Rp0."
+
+### 11.5 Respons
+
+| Kondisi | HTTP | Tujuan | Pesan |
+|---|---|---|---|
+| Sukses | `200` | `/reports/daily` | — |
+| Gagal ambil/hitung | `200` | halaman yang sama | `loadError`: "Rekapitulasi tidak dapat ditampilkan untuk sementara waktu…" |
+| Pegawai mengakses | `403` | — | — |
 

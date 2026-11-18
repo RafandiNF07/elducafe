@@ -59,30 +59,66 @@ export interface TransactionDisplay {
     transaction_date: string;
     total_amount: number;
     payment_status: 'Belum Lunas' | 'Lunas';
-    items: TransactionItemDisplay[];
     created_at: string;
+    creator?: string | null;
+    items: TransactionItemDisplay[];
 }
 
-export interface TransactionItemDisplay {
+export interface PaymentHistoryDisplay {
     id: number;
-    menu_name: string;
-    unit_price: number;
-    quantity: number;
-    subtotal: number;
+    from_status: 'Belum Lunas' | 'Lunas';
+    to_status: 'Belum Lunas' | 'Lunas';
+    reason: string;
+    changed_by: string | null;
+    created_at: string | null;
 }
 
-export interface TransactionDisplay {
-    id: number;
-    code: string;
-    table_number: number;
-    transaction_date: string;
-    total_amount: number;
-    payment_status: 'Belum Lunas' | 'Lunas';
-    created_at: string;
-    items: TransactionItemDisplay[];
+export interface PaymentTransactionDisplay extends TransactionDisplay {
+    histories: PaymentHistoryDisplay[];
 }
 
 export interface OrdersPageProps extends SharedProps {
     menus: MenuItem[];
     transactions: TransactionDisplay[];
+}
+
+export interface PaymentsPageProps extends SharedProps {
+    transactions: PaymentTransactionDisplay[];
+    loadError?: string | null;
+}
+
+export interface PaginationLink {
+    url: string | null;
+    label: string;
+    active: boolean;
+}
+
+export interface TransactionPaginator {
+    data: TransactionDisplay[];
+    links: PaginationLink[];
+    current_page: number;
+    last_page: number;
+    from: number | null;
+    to: number | null;
+    total: number;
+}
+
+export interface TransactionsPageProps extends SharedProps {
+    transactions: TransactionPaginator | null;
+    filterDate: string | null;
+    selected: TransactionDisplay | null;
+    loadError?: string | null;
+}
+
+export interface DailySummary {
+    date: string;
+    total_amount: number;
+    paid_amount: number;
+    unpaid_amount: number;
+    transaction_count: number;
+}
+
+export interface ReportsDailyPageProps extends SharedProps {
+    summary: DailySummary | null;
+    loadError?: string | null;
 }
