@@ -106,13 +106,13 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
         <>
             <Head title="Status Pembayaran | ELDU-SAJI" />
 
-            <main className="min-h-screen bg-slate-100 p-6">
-                <section className="mx-auto flex max-w-6xl flex-col gap-6 rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
+            <main className="min-h-screen bg-slate-100 p-4 sm:p-6">
+                <section className="mx-auto flex max-w-6xl flex-col gap-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:rounded-3xl sm:p-8">
                     {auth.user && <AppNav user={auth.user} />}
 
                     <div>
                         <p className="text-sm font-semibold text-emerald-700">Halo, {auth.user?.name}</p>
-                        <h1 className="mt-2 text-3xl font-bold text-slate-950">Status Pembayaran</h1>
+                        <h1 className="mt-2 text-2xl font-bold text-slate-950 sm:text-3xl">Status Pembayaran</h1>
                         <p className="mt-2 text-sm text-slate-500">
                             Periksa pembayaran yang diterima, lalu ubah status transaksi menjadi Lunas atau kembalikan ke Belum Lunas dengan alasan.
                         </p>
@@ -143,54 +143,80 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                             </p>
                         )
                     ) : (
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-sm">
-                                <thead>
-                                    <tr className="border-t border-slate-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        <th className="px-4 py-3">Kode</th>
-                                        <th className="px-4 py-3">Tanggal</th>
-                                        <th className="px-4 py-3">Meja</th>
-                                        <th className="px-4 py-3">Total</th>
-                                        <th className="px-4 py-3">Status</th>
-                                        <th className="px-4 py-3 text-right">Aksi</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-200">
-                                    {transactions.map((transaction) => (
-                                        <tr key={transaction.id}>
-                                            <td className="px-4 py-3 font-semibold text-slate-900">{transaction.code}</td>
-                                            <td className="px-4 py-3 text-slate-700">{formatDate(transaction.transaction_date)}</td>
-                                            <td className="px-4 py-3 text-slate-700">Meja {transaction.table_number}</td>
-                                            <td className="px-4 py-3 font-medium text-slate-900">{formatRupiah(transaction.total_amount)}</td>
-                                            <td className="px-4 py-3">
-                                                <span className={statusBadgeClass(transaction.payment_status)}>{transaction.payment_status}</span>
-                                            </td>
-                                            <td className="px-4 py-3 text-right">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => openDetail(transaction)}
-                                                    className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
-                                                >
-                                                    Detail
-                                                </button>
-                                            </td>
+                        <>
+                            <div className="hidden overflow-x-auto md:block">
+                                <table className="w-full text-sm">
+                                    <thead>
+                                        <tr className="border-t border-slate-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                            <th className="px-4 py-3">Kode</th>
+                                            <th className="px-4 py-3">Tanggal</th>
+                                            <th className="px-4 py-3">Meja</th>
+                                            <th className="px-4 py-3">Total</th>
+                                            <th className="px-4 py-3">Status</th>
+                                            <th className="px-4 py-3 text-right">Aksi</th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-200">
+                                        {transactions.map((transaction) => (
+                                            <tr key={transaction.id}>
+                                                <td className="px-4 py-3 font-semibold text-slate-900">{transaction.code}</td>
+                                                <td className="px-4 py-3 text-slate-700">{formatDate(transaction.transaction_date)}</td>
+                                                <td className="px-4 py-3 text-slate-700">Meja {transaction.table_number}</td>
+                                                <td className="px-4 py-3 font-medium text-slate-900">{formatRupiah(transaction.total_amount)}</td>
+                                                <td className="px-4 py-3">
+                                                    <span className={statusBadgeClass(transaction.payment_status)}>{transaction.payment_status}</span>
+                                                </td>
+                                                <td className="px-4 py-3 text-right">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openDetail(transaction)}
+                                                        className="min-h-11 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200"
+                                                    >
+                                                        Detail
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div className="space-y-3 md:hidden">
+                                {transactions.map((transaction) => (
+                                    <article key={transaction.id} className="rounded-2xl border border-slate-200 p-4">
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div>
+                                                <p className="font-semibold text-slate-900">{transaction.code}</p>
+                                                <p className="text-sm text-slate-500">
+                                                    Meja {transaction.table_number} · {formatDate(transaction.transaction_date)}
+                                                </p>
+                                            </div>
+                                            <span className={statusBadgeClass(transaction.payment_status)}>{transaction.payment_status}</span>
+                                        </div>
+                                        <p className="mt-3 text-lg font-bold text-slate-950">{formatRupiah(transaction.total_amount)}</p>
+                                        <button
+                                            type="button"
+                                            onClick={() => openDetail(transaction)}
+                                            className="mt-3 min-h-11 w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200"
+                                        >
+                                            Detail
+                                        </button>
+                                    </article>
+                                ))}
+                            </div>
+                        </>
                     )}
                 </section>
             </main>
 
             {selected && (
                 <section
-                    className="fixed inset-0 z-50 flex size-full items-center justify-center bg-slate-900/40 p-6"
+                    className="fixed inset-0 z-50 flex size-full items-stretch justify-center bg-slate-900/40 p-0 sm:items-center sm:p-6"
                     role="dialog"
                     aria-modal="true"
                     aria-labelledby="payment-detail-title"
                 >
-                    <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-6 shadow-xl">
+                    <div className="h-full w-full max-w-2xl overflow-y-auto bg-white p-4 shadow-xl sm:h-auto sm:max-h-[90vh] sm:rounded-3xl sm:p-6">
                         <div className="flex items-start justify-between gap-4">
                             <div>
                                 <h2 id="payment-detail-title" className="text-xl font-bold text-slate-900">
@@ -203,7 +229,7 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                             <button
                                 type="button"
                                 onClick={closeDetail}
-                                className="rounded-xl p-2 text-slate-500 transition hover:bg-slate-100"
+                                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 active:bg-slate-200"
                                 disabled={submitting}
                             >
                                 <span className="sr-only">Tutup</span>
@@ -322,11 +348,11 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                             {errors.payment_status && <p className="mt-2 text-sm text-red-700">{errors.payment_status}</p>}
                             {errors.reason && <p className="mt-2 text-sm text-red-700">{errors.reason}</p>}
 
-                            <div className="mt-4 flex justify-end gap-3">
+                            <div className="mt-4 flex flex-wrap justify-end gap-3">
                                 <button
                                     type="button"
                                     onClick={closeDetail}
-                                    className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+                                    className="min-h-11 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200"
                                 >
                                     Batal
                                 </button>
@@ -336,8 +362,8 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                                     disabled={!canSubmit}
                                     className={
                                         isMarkingPaid
-                                            ? 'rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60'
-                                            : 'rounded-xl bg-amber-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-amber-600/20 transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-60'
+                                            ? 'min-h-11 rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60'
+                                            : 'min-h-11 rounded-xl bg-amber-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-amber-600/20 transition hover:bg-amber-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60'
                                     }
                                 >
                                     {isMarkingPaid ? 'Tandai Lunas' : 'Kembalikan ke Belum Lunas'}
@@ -371,12 +397,12 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
 
             {selected && confirming && (
                 <section
-                    className="fixed inset-0 z-[60] flex size-full items-center justify-center bg-slate-900/50 p-6"
+                    className="fixed inset-0 z-[60] flex size-full items-center justify-center bg-slate-900/50 p-4 sm:p-6"
                     role="dialog"
                     aria-modal="true"
                     aria-labelledby="payment-confirm-title"
                 >
-                    <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-xl">
+                    <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl sm:rounded-3xl sm:p-6">
                         <h2 id="payment-confirm-title" className="text-lg font-bold text-slate-900">
                             {isMarkingPaid ? 'Konfirmasi pembayaran' : 'Konfirmasi pengembalian status'}
                         </h2>
@@ -386,12 +412,12 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                             <span className="font-semibold text-slate-900">{targetStatus}</span>?
                         </p>
                         <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">Alasan: {effectiveReason}</p>
-                        <div className="mt-6 flex justify-end gap-3">
+                        <div className="mt-6 flex flex-wrap justify-end gap-3">
                             <button
                                 type="button"
                                 onClick={() => setConfirming(false)}
                                 disabled={submitting}
-                                className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+                                className="min-h-11 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200"
                             >
                                 Batal
                             </button>
@@ -401,8 +427,8 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                                 disabled={submitting}
                                 className={
                                     isMarkingPaid
-                                        ? 'rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60'
-                                        : 'rounded-xl bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-amber-600/20 transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-60'
+                                        ? 'min-h-11 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60'
+                                        : 'min-h-11 rounded-xl bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-amber-600/20 transition hover:bg-amber-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60'
                                 }
                             >
                                 {submitting ? 'Menyimpan…' : 'Konfirmasi'}

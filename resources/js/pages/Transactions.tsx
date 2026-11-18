@@ -63,13 +63,13 @@ export default function Transactions({ auth, flash, transactions, filterDate, se
         <>
             <Head title="Riwayat Transaksi | ELDU-SAJI" />
 
-            <main className="min-h-screen bg-slate-100 p-6">
-                <section className="mx-auto flex max-w-6xl flex-col gap-6 rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
+            <main className="min-h-screen bg-slate-100 p-4 sm:p-6">
+                <section className="mx-auto flex max-w-6xl flex-col gap-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:rounded-3xl sm:p-8">
                     {auth.user && <AppNav user={auth.user} />}
 
                     <div>
                         <p className="text-sm font-semibold text-emerald-700">Halo, {auth.user?.name}</p>
-                        <h1 className="mt-2 text-3xl font-bold text-slate-950">Riwayat Transaksi</h1>
+                        <h1 className="mt-2 text-2xl font-bold text-slate-950 sm:text-3xl">Riwayat Transaksi</h1>
                         <p className="mt-2 text-sm text-slate-500">
                             Daftar transaksi tersimpan beserta status pembayaran terbaru. Halaman ini bersifat baca-saja.
                         </p>
@@ -88,13 +88,13 @@ export default function Transactions({ auth, flash, transactions, filterDate, se
                     )}
 
                     <form
-                        className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4"
+                        className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:flex-row sm:flex-wrap sm:items-end"
                         onSubmit={(event) => {
                             event.preventDefault();
                             applyFilter();
                         }}
                     >
-                        <div>
+                        <div className="w-full sm:w-auto">
                             <label htmlFor="history-date" className="mb-2 block text-sm font-semibold text-slate-700">
                                 Filter Tanggal (opsional)
                             </label>
@@ -103,19 +103,19 @@ export default function Transactions({ auth, flash, transactions, filterDate, se
                                 type="date"
                                 value={dateInput}
                                 onChange={(event) => setDateInput(event.target.value)}
-                                className="rounded-xl border border-slate-300 px-4 py-2.5 text-slate-900 outline-none transition focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100"
+                                className="h-11 w-full rounded-xl border border-slate-300 px-4 text-slate-900 outline-none transition focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100 sm:w-auto"
                             />
                         </div>
                         <button
                             type="submit"
-                            className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800"
+                            className="min-h-11 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800 active:scale-[0.98]"
                         >
                             Terapkan
                         </button>
                         <button
                             type="button"
                             onClick={clearFilter}
-                            className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+                            className="min-h-11 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200"
                         >
                             Tampilkan Semua
                         </button>
@@ -129,7 +129,7 @@ export default function Transactions({ auth, flash, transactions, filterDate, se
                         )
                     ) : (
                         <>
-                            <div className="overflow-x-auto">
+                            <div className="hidden overflow-x-auto md:block">
                                 <table className="w-full text-sm">
                                     <thead>
                                         <tr className="border-t border-slate-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -162,7 +162,7 @@ export default function Transactions({ auth, flash, transactions, filterDate, se
                                                         href={detailHref(transaction.id)}
                                                         preserveScroll
                                                         preserveState
-                                                        className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+                                                        className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200"
                                                     >
                                                         Detail
                                                     </Link>
@@ -171,6 +171,38 @@ export default function Transactions({ auth, flash, transactions, filterDate, se
                                         ))}
                                     </tbody>
                                 </table>
+                            </div>
+
+                            <div className="space-y-3 md:hidden">
+                                {transactions.data.map((transaction) => (
+                                    <article key={transaction.id} className="rounded-2xl border border-slate-200 p-4">
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div>
+                                                <p className="font-semibold text-slate-900">{transaction.code}</p>
+                                                <p className="text-sm text-slate-500">
+                                                    Meja {transaction.table_number} · {formatDate(transaction.transaction_date)}
+                                                </p>
+                                            </div>
+                                            <span className={statusBadgeClass(transaction.payment_status)}>{transaction.payment_status}</span>
+                                        </div>
+                                        <p className="mt-2 text-sm text-slate-700">
+                                            {transaction.items
+                                                .map((item) => `${item.quantity}× ${item.menu_name}`)
+                                                .join(', ')}
+                                        </p>
+                                        <p className="mt-2 text-lg font-bold text-slate-950">
+                                            {formatRupiah(transaction.total_amount)}
+                                        </p>
+                                        <Link
+                                            href={detailHref(transaction.id)}
+                                            preserveScroll
+                                            preserveState
+                                            className="mt-3 flex min-h-11 w-full items-center justify-center rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200"
+                                        >
+                                            Detail
+                                        </Link>
+                                    </article>
+                                ))}
                             </div>
 
                             <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-slate-600">
@@ -183,7 +215,7 @@ export default function Transactions({ auth, flash, transactions, filterDate, se
                                             link.url === null ? (
                                                 <span
                                                     key={`${link.label}-${index}`}
-                                                    className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-400"
+                                                    className="inline-flex min-h-11 items-center rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-400"
                                                 >
                                                     {paginationLabel(link)}
                                                 </span>
@@ -195,8 +227,8 @@ export default function Transactions({ auth, flash, transactions, filterDate, se
                                                     preserveState
                                                     className={
                                                         link.active
-                                                            ? 'rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white'
-                                                            : 'rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100'
+                                                            ? 'inline-flex min-h-11 items-center rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white'
+                                                            : 'inline-flex min-h-11 items-center rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200'
                                                     }
                                                 >
                                                     {paginationLabel(link)}
@@ -213,12 +245,12 @@ export default function Transactions({ auth, flash, transactions, filterDate, se
 
             {selected && (
                 <section
-                    className="fixed inset-0 z-50 flex size-full items-center justify-center bg-slate-900/40 p-6"
+                    className="fixed inset-0 z-50 flex size-full items-stretch justify-center bg-slate-900/40 p-0 sm:items-center sm:p-6"
                     role="dialog"
                     aria-modal="true"
                     aria-labelledby="transaction-detail-title"
                 >
-                    <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-6 shadow-xl">
+                    <div className="h-full w-full max-w-2xl overflow-y-auto bg-white p-4 shadow-xl sm:h-auto sm:max-h-[90vh] sm:rounded-3xl sm:p-6">
                         <div className="flex items-start justify-between gap-4">
                             <div>
                                 <h2 id="transaction-detail-title" className="text-xl font-bold text-slate-900">
@@ -231,7 +263,7 @@ export default function Transactions({ auth, flash, transactions, filterDate, se
                             <button
                                 type="button"
                                 onClick={closeDetail}
-                                className="rounded-xl p-2 text-slate-500 transition hover:bg-slate-100"
+                                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 active:bg-slate-200"
                             >
                                 <span className="sr-only">Tutup</span>
                                 ✕

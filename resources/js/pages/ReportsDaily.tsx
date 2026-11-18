@@ -41,13 +41,13 @@ export default function ReportsDaily({ auth, flash, summary, loadError }: Report
         <>
             <Head title="Rekapitulasi | ELDU-SAJI" />
 
-            <main className="min-h-screen bg-slate-100 p-6">
-                <section className="mx-auto flex max-w-4xl flex-col gap-6 rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
+            <main className="min-h-screen bg-slate-100 p-4 sm:p-6">
+                <section className="mx-auto flex max-w-4xl flex-col gap-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:rounded-3xl sm:p-8">
                     {auth.user && <AppNav user={auth.user} />}
 
                     <div>
                         <p className="text-sm font-semibold text-emerald-700">Halo, {auth.user?.name}</p>
-                        <h1 className="mt-2 text-3xl font-bold text-slate-950">Rekapitulasi Harian</h1>
+                        <h1 className="mt-2 text-2xl font-bold text-slate-950 sm:text-3xl">Rekapitulasi Harian</h1>
                         <p className="mt-2 text-sm text-slate-500">
                             Ringkasan nilai transaksi hari berjalan (WIB). Total nilai mencakup transaksi Lunas dan Belum Lunas.
                         </p>

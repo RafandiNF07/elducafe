@@ -609,3 +609,24 @@ export interface ReportsDailyPageProps extends SharedProps {
 | Gagal ambil/hitung | `200` | halaman yang sama | `loadError`: "Rekapitulasi tidak dapat ditampilkan untuk sementara waktu…" |
 | Pegawai mengakses | `403` | — | — |
 
+---
+
+## 12. Pedoman UI sentuh (implementasi MVP)
+
+Halaman React saat ini sudah memakai pola dasar ramah layar sentuh. Tim frontend
+dapat mengganti tampilan, tetapi pedoman berikut sebaiknya dipertahankan:
+
+| Aspek | Ketentuan |
+|---|---|
+| Target sentuh | Minimal **44×44 px** untuk tombol, tautan navigasi, stepper jumlah, dan aksi baris |
+| Tabel | Di layar < 768 px, daftar ditampilkan sebagai **kartu**; tabel hanya untuk tablet/desktop |
+| Form | Satu kolom di HP (`grid-cols-1`), dua kolom mulai `sm` |
+| Modal | Full-screen di HP, kartu di tengah mulai `sm`; konten dapat di-scroll |
+| Pemesanan | Total dan tombol **Simpan Pesanan** selalu terlihat (bar bawah tetap di HP) |
+| Umpan balik | Gunakan `active:`/`active:scale` agar sentuhan terasa; jangan hanya mengandalkan `hover:` |
+| Input angka | Gunakan `inputMode="numeric"` dan hindari spinner kecil |
+| Uji ukuran | 360×640 (HP), 768×1024 (tablet), 1024×768 (tablet landscape) |
+
+Perubahan ini tidak mengubah route, nama komponen Inertia, nama props, maupun
+bentuk payload pada kontrak di atas.
+

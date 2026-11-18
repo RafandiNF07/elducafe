@@ -45,16 +45,16 @@ function MenuImage({ imageUrl, category }: { imageUrl: string | null; category: 
     );
 }
 
-export default function Menus({ auth, flash, errors, menus }: MenusProps) {
-    const [modal, setModal] = useState<'create' | 'edit' | null>(null);
-    const [menuBeingEdited, setMenuBeingEdited] = useState<MenuItem | null>(null);
+export default function Menus({ auth, flash, errors, menus, editing }: MenusProps) {
+    const [modal, setModal] = useState<'create' | 'edit' | null>(editing ? 'edit' : null);
+    const [menuBeingEdited, setMenuBeingEdited] = useState<MenuItem | null>(editing ?? null);
     const [menuToDelete, setMenuToDelete] = useState<MenuItem | null>(null);
 
     const form = useForm({
-        name: '',
-        price: '',
-        category: 'Makanan',
-        description: '',
+        name: editing?.name ?? '',
+        price: editing ? String(editing.price) : '',
+        category: editing?.category ?? 'Makanan',
+        description: editing?.description ?? '',
         image: null as File | null,
     });
 
@@ -85,6 +85,12 @@ export default function Menus({ auth, flash, errors, menus }: MenusProps) {
     };
 
     const closeModal = () => {
+        if (editing) {
+            router.get('/menus', {}, { preserveScroll: true });
+
+            return;
+        }
+
         setModal(null);
         setMenuBeingEdited(null);
     };
@@ -93,7 +99,10 @@ export default function Menus({ auth, flash, errors, menus }: MenusProps) {
         if (modal === 'edit' && menuBeingEdited) {
             form.put(`/menus/${menuBeingEdited.id}`, {
                 preserveState: true,
-                onSuccess: closeModal,
+                onSuccess: () => {
+                    setModal(null);
+                    setMenuBeingEdited(null);
+                },
             });
 
             return;
@@ -122,13 +131,13 @@ export default function Menus({ auth, flash, errors, menus }: MenusProps) {
         <>
             <Head title={`Kelola Menu | ELDU-SAJI`} />
 
-            <main className="min-h-screen bg-slate-100 p-6">
-                <section className="mx-auto flex max-w-6xl flex-col gap-6 rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
+            <main className="min-h-screen bg-slate-100 p-4 sm:p-6">
+                <section className="mx-auto flex max-w-6xl flex-col gap-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:rounded-3xl sm:p-8">
                     {auth.user && <AppNav user={auth.user} />}
 
                     <div>
                         <p className="text-sm font-semibold text-emerald-700">Halo, {auth.user?.name}</p>
-                        <h1 className="mt-2 text-3xl font-bold text-slate-950">Kelola Menu</h1>
+                        <h1 className="mt-2 text-2xl font-bold text-slate-950 sm:text-3xl">Kelola Menu</h1>
                         <p className="mt-2 text-sm text-slate-500">
                             Tambah, ubah, atau hapus menu makanan dan minuman.
                         </p>
@@ -151,7 +160,7 @@ export default function Menus({ auth, flash, errors, menus }: MenusProps) {
                         <button
                             type="button"
                             onClick={openCreate}
-                            className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800"
+                            className="min-h-11 rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800 active:scale-[0.98]"
                         >
                             Tambah Menu
                         </button>
@@ -162,70 +171,107 @@ export default function Menus({ auth, flash, errors, menus }: MenusProps) {
                             Belum ada menu. Klik tombol "Tambah Menu" untuk membuat menu pertama.
                         </p>
                     ) : (
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-sm">
-                                <thead>
-                                    <tr className="border-t border-slate-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                        <th className="px-4 py-3">Foto</th>
-                                        <th className="px-4 py-3">Nama Menu</th>
-                                        <th className="px-4 py-3">Kategori</th>
-                                        <th className="px-4 py-3">Harga</th>
-                                        <th className="px-4 py-3 text-right">Aksi</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-200">
-                                    {menus.map((menu) => (
-                                        <tr key={menu.id}>
-                                            <td className="px-4 py-3">
-                                                <MenuImage imageUrl={menu.image_url} category={menu.category} />
-                                            </td>
-                                            <td className="px-4 py-3 font-semibold text-slate-900">{menu.name}</td>
-                                            <td className="px-4 py-3">
-                                                <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">
-                                                    {categoryLabels[menu.category] ?? menu.category}
-                                                </span>
-                                            </td>
-                                            <td className="px-4 py-3 text-slate-700">{formatRupiah(menu.price)}</td>
-                                            <td className="px-4 py-3 text-right">
-                                                <div className="flex justify-end gap-2">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => openEdit(menu)}
-                                                        className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
-                                                    >
-                                                        Edit
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setMenuToDelete(menu)}
-                                                        className="rounded-xl border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50"
-                                                    >
-                                                        Hapus
-                                                    </button>
-                                                </div>
-                                            </td>
+                        <>
+                            <div className="hidden overflow-x-auto md:block">
+                                <table className="w-full text-sm">
+                                    <thead>
+                                        <tr className="border-t border-slate-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                            <th className="px-4 py-3">Foto</th>
+                                            <th className="px-4 py-3">Nama Menu</th>
+                                            <th className="px-4 py-3">Kategori</th>
+                                            <th className="px-4 py-3">Harga</th>
+                                            <th className="px-4 py-3 text-right">Aksi</th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-200">
+                                        {menus.map((menu) => (
+                                            <tr key={menu.id}>
+                                                <td className="px-4 py-3">
+                                                    <MenuImage imageUrl={menu.image_url} category={menu.category} />
+                                                </td>
+                                                <td className="px-4 py-3 font-semibold text-slate-900">{menu.name}</td>
+                                                <td className="px-4 py-3">
+                                                    <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">
+                                                        {categoryLabels[menu.category] ?? menu.category}
+                                                    </span>
+                                                </td>
+                                                <td className="px-4 py-3 text-slate-700">{formatRupiah(menu.price)}</td>
+                                                <td className="px-4 py-3 text-right">
+                                                    <div className="flex justify-end gap-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => openEdit(menu)}
+                                                            className="min-h-11 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200"
+                                                        >
+                                                            Edit
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setMenuToDelete(menu)}
+                                                            className="min-h-11 rounded-xl border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-50 active:bg-red-100"
+                                                        >
+                                                            Hapus
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div className="space-y-3 md:hidden">
+                                {menus.map((menu) => (
+                                    <article key={menu.id} className="rounded-2xl border border-slate-200 p-4">
+                                        <div className="flex items-start gap-3">
+                                            <MenuImage imageUrl={menu.image_url} category={menu.category} />
+                                            <div className="min-w-0 flex-1">
+                                                <p className="font-semibold text-slate-900">{menu.name}</p>
+                                                <div className="mt-1 flex flex-wrap items-center gap-2">
+                                                    <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">
+                                                        {categoryLabels[menu.category] ?? menu.category}
+                                                    </span>
+                                                    <span className="text-sm text-slate-600">{formatRupiah(menu.price)}</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div className="mt-3 grid grid-cols-2 gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => openEdit(menu)}
+                                                className="min-h-11 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200"
+                                            >
+                                                Edit
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setMenuToDelete(menu)}
+                                                className="min-h-11 rounded-xl border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-50 active:bg-red-100"
+                                            >
+                                                Hapus
+                                            </button>
+                                        </div>
+                                    </article>
+                                ))}
+                            </div>
+                        </>
                     )}
                 </section>
             </main>
 
             {modal !== null && (
                 <section
-                    className="fixed inset-0 z-50 flex size-full items-center justify-center bg-slate-900/40 p-6"
+                    className="fixed inset-0 z-50 flex size-full items-stretch justify-center bg-slate-900/40 p-0 sm:items-center sm:p-6"
                     role="dialog"
                     aria-modal="true"
                 >
-                    <div className="w-full max-w-xl rounded-3xl bg-white p-6 shadow-xl">
+                    <div className="h-full w-full max-w-xl overflow-y-auto bg-white p-4 shadow-xl sm:h-auto sm:max-h-[90vh] sm:rounded-3xl sm:p-6">
                         <div className="flex items-center justify-between">
                             <h2 className="text-xl font-bold text-slate-900">{modal === 'create' ? 'Tambah Menu' : 'Ubah Menu'}</h2>
                             <button
                                 type="button"
                                 onClick={closeModal}
-                                className="rounded-xl p-2 text-slate-500 transition hover:bg-slate-100"
+                                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 active:bg-slate-200"
                             >
                                 <span className="sr-only">Batal</span>
                                 ✕
@@ -233,7 +279,7 @@ export default function Menus({ auth, flash, errors, menus }: MenusProps) {
                         </div>
 
                         <form className="space-y-5" onSubmit={(event) => { event.preventDefault(); submitCreate(); }}>
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <div>
                                     <label htmlFor="menu-name" className="mb-2 block text-sm font-semibold text-slate-700">Nama Menu</label>
                                     <input
@@ -269,7 +315,7 @@ export default function Menus({ auth, flash, errors, menus }: MenusProps) {
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <div>
                                     <label htmlFor="menu-category" className="mb-2 block text-sm font-semibold text-slate-700">Kategori</label>
                                     <select
@@ -287,7 +333,7 @@ export default function Menus({ auth, flash, errors, menus }: MenusProps) {
                                 </div>
 
                                 <div>
-                                    <label htmlFor="menu-image" className="mb-2 block text-sm font-semibold text-slate-700">Gambar</label>
+                                    <label htmlFor="menu-image-input" className="mb-2 block text-sm font-semibold text-slate-700">Gambar</label>
                                     <input
                                         id="menu-image-input"
                                         name="image"
@@ -297,8 +343,19 @@ export default function Menus({ auth, flash, errors, menus }: MenusProps) {
                                             const file = event.target.files?.[0];
                                             form.setData('image', file ?? null);
                                         }}
-                                        className="hidden"
+                                        className="sr-only"
                                     />
+                                    <label
+                                        htmlFor="menu-image-input"
+                                        className="flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-dashed border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 active:bg-slate-100"
+                                    >
+                                        {form.data.image
+                                            ? form.data.image.name
+                                            : menuBeingEdited?.image_url
+                                              ? 'Ganti Gambar'
+                                              : 'Pilih Gambar'}
+                                    </label>
+                                    <p className="mt-1 text-xs text-slate-500">JPG, PNG, atau WEBP. Maks. 2 MB.</p>
                                     {errors.image && <p className="mt-2 text-sm text-red-700">{errors.image}</p>}
                                 </div>
                             </div>
@@ -319,18 +376,18 @@ export default function Menus({ auth, flash, errors, menus }: MenusProps) {
                                 {errors.description && <p className="mt-2 text-sm text-red-700">{errors.description}</p>}
                             </div>
 
-                            <div className="flex justify-end gap-3">
+                            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-3">
                                 <button
                                     type="button"
                                     onClick={closeModal}
-                                    className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+                                    className="min-h-11 rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200"
                                 >
                                     Batal
                                 </button>
                                 <button
                                     type="submit"
                                     disabled={form.processing}
-                                    className="rounded-xl bg-emerald-700 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
+                                    className="min-h-11 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                                 >
                                     {modal === 'create' ? 'Simpan Menu' : 'Perbarui Menu'}
                                 </button>
@@ -342,20 +399,20 @@ export default function Menus({ auth, flash, errors, menus }: MenusProps) {
 
             {menuToDelete && (
                 <section
-                    className="fixed inset-0 z-50 flex size-full items-center justify-center bg-slate-900/40 p-6"
+                    className="fixed inset-0 z-50 flex size-full items-center justify-center bg-slate-900/40 p-4 sm:p-6"
                     role="dialog"
                     aria-modal="true"
                 >
-                    <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-xl">
+                    <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl sm:rounded-3xl sm:p-6">
                         <h2 className="text-lg font-bold text-slate-900">Hapus menu?</h2>
                         <p className="mt-2 text-sm text-slate-600">
                             Menu <span className="font-semibold text-slate-900">{menuToDelete.name}</span> akan dihapus. Tindakan ini tidak dapat dibatalkan.
                         </p>
-                        <div className="mt-6 flex justify-end gap-3">
+                        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-3">
                             <button
                                 type="button"
                                 onClick={() => setMenuToDelete(null)}
-                                className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+                                className="min-h-11 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200"
                             >
                                 Batal
                             </button>
@@ -363,7 +420,7 @@ export default function Menus({ auth, flash, errors, menus }: MenusProps) {
                                 type="button"
                                 onClick={submitDelete}
                                 disabled={form.processing}
-                                className="rounded-xl bg-red-700 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-red-700/20 transition hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-60"
+                                className="min-h-11 rounded-xl bg-red-700 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-red-700/20 transition hover:bg-red-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                             >
                                 {form.processing ? 'Memproses…' : 'Hapus'}
                             </button>
