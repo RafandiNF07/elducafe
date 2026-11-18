@@ -404,7 +404,7 @@ Props halaman:
 
 `PaymentTransactionDisplay` berisi field `TransactionDisplay` ditambah `creator` (nama pegawai pembuat) dan `histories` (riwayat perubahan status, terbaru lebih dahulu): `id`, `from_status`, `to_status`, `reason`, `changed_by` (nama), `created_at`.
 
-Elemen UI: tabel kode, tanggal, meja, total, status; tombol **Detail** membuka modal berisi rincian item, total, riwayat perubahan status, serta form status baru + alasan. Perubahan wajib melewati modal konfirmasi.
+Elemen UI: tabel kode, tanggal, meja, total, status; tombol **Detail** membuka modal berisi rincian item, total, riwayat perubahan status, serta aksi sesuai status saat ini: **Tandai Lunas** untuk transaksi `Belum Lunas` atau **Kembalikan ke Belum Lunas** untuk transaksi `Lunas`. Setiap perubahan wajib melewati modal konfirmasi.
 
 ### 9.3 `PATCH /transactions/{transaction}/payment` — request
 
@@ -421,6 +421,11 @@ Elemen UI: tabel kode, tanggal, meja, total, status; tombol **Detail** membuka m
 | `reason` | string | ya | Di-`trim`, 5–255 karakter |
 
 Pesan validasi: "Status pembayaran wajib dipilih.", "Status pembayaran hanya boleh 'Belum Lunas' atau 'Lunas'.", "Alasan perubahan wajib diisi.", "Alasan perubahan minimal 5 karakter.", "Alasan perubahan maksimal 255 karakter."
+
+> **Catatan UI:** untuk arah `Belum Lunas → Lunas`, halaman mengisi alasan standar
+> `Pembayaran diterima dan dikonfirmasi.` secara otomatis sehingga Pegawai cukup
+> mengonfirmasi. Arah sebaliknya memakai pilihan alasan cepat atau alasan lain.
+> Backend tetap mewajibkan `reason` pada kedua arah agar kontrak dan audit konsisten.
 
 ### 9.4 Perilaku server
 
@@ -467,8 +472,15 @@ export interface PaymentsPageProps extends SharedProps {
 
 ### 9.7 State UI
 
-- Tombol **Ubah Status** non-aktif bila status baru sama dengan status saat ini atau alasan kurang dari 5 karakter.
-- Modal konfirmasi menampilkan kode, status asal, status tujuan, dan alasan sebelum menyimpan.
+- **Belum Lunas → Lunas:** tidak ada input alasan manual. Alasan standar
+  `Pembayaran diterima dan dikonfirmasi.` ditampilkan dan otomatis dikirim;
+  Pegawai cukup klik **Tandai Lunas** lalu **Konfirmasi**.
+- **Lunas → Belum Lunas:** Pegawai memilih salah satu alasan cepat
+  (`Pembayaran dibatalkan pelanggan`, `Pembayaran belum diterima`,
+  `Salah konfirmasi pembayaran`) atau **Alasan lain** dengan teks 5–255 karakter.
+  Tombol **Kembalikan ke Belum Lunas** non-aktif sampai alasan valid dipilih.
+- Modal konfirmasi menampilkan kode, status asal, status tujuan, dan alasan yang
+  akan dicatat pada audit.
 - Tombol konfirmasi menampilkan status loading dan tidak dapat diklik ganda.
 - Setelah sukses, modal ditutup dan daftar memuat status terbaru dari server.
 

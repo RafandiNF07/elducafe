@@ -29,17 +29,36 @@ const statusBadgeClass = (status: string): string =>
         ? 'rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800'
         : 'rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800';
 
+const AUTO_PAID_REASON = 'Pembayaran diterima dan dikonfirmasi.';
+
+const REVERSAL_REASONS = [
+    'Pembayaran dibatalkan pelanggan',
+    'Pembayaran belum diterima',
+    'Salah konfirmasi pembayaran',
+] as const;
+
+const CUSTOM_REASON = 'custom';
+
 export default function Payments({ auth, flash, errors, transactions, loadError }: PaymentsPageProps) {
     const [selected, setSelected] = useState<PaymentTransactionDisplay | null>(null);
-    const [targetStatus, setTargetStatus] = useState<'Belum Lunas' | 'Lunas'>('Lunas');
-    const [reason, setReason] = useState('');
+    const [reversalReason, setReversalReason] = useState('');
+    const [customReason, setCustomReason] = useState('');
     const [confirming, setConfirming] = useState(false);
     const [submitting, setSubmitting] = useState(false);
 
+    const isMarkingPaid = selected?.payment_status === 'Belum Lunas';
+    const targetStatus: 'Belum Lunas' | 'Lunas' = isMarkingPaid ? 'Lunas' : 'Belum Lunas';
+    const effectiveReason = isMarkingPaid
+        ? AUTO_PAID_REASON
+        : reversalReason === CUSTOM_REASON
+          ? customReason.trim()
+          : reversalReason;
+    const canSubmit = isMarkingPaid || effectiveReason.length >= 5;
+
     const openDetail = (transaction: PaymentTransactionDisplay) => {
         setSelected(transaction);
-        setTargetStatus(transaction.payment_status === 'Lunas' ? 'Belum Lunas' : 'Lunas');
-        setReason('');
+        setReversalReason('');
+        setCustomReason('');
         setConfirming(false);
     };
 
@@ -50,11 +69,12 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
 
         setSelected(null);
         setConfirming(false);
-        setReason('');
+        setReversalReason('');
+        setCustomReason('');
     };
 
     const submitStatusChange = () => {
-        if (selected === null || submitting) {
+        if (selected === null || submitting || !canSubmit) {
             return;
         }
 
@@ -62,14 +82,15 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
 
         router.patch(
             `/transactions/${selected.id}/payment`,
-            { payment_status: targetStatus, reason },
+            { payment_status: targetStatus, reason: effectiveReason },
             {
                 preserveScroll: true,
                 preserveState: true,
                 onSuccess: () => {
                     setSelected(null);
                     setConfirming(false);
-                    setReason('');
+                    setReversalReason('');
+                    setCustomReason('');
                 },
                 onError: () => {
                     setConfirming(false);
@@ -80,8 +101,6 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
             }
         );
     };
-
-    const sameStatus = selected !== null && selected.payment_status === targetStatus;
 
     return (
         <>
@@ -223,45 +242,85 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
 
                         <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
                             <h3 className="text-sm font-bold text-slate-900">Ubah Status Pembayaran</h3>
-                            <div className="mt-3 grid gap-4 sm:grid-cols-2">
-                                <div>
-                                    <label htmlFor="payment-status" className="mb-2 block text-sm font-semibold text-slate-700">
-                                        Status Baru
-                                    </label>
-                                    <select
-                                        id="payment-status"
-                                        value={targetStatus}
-                                        onChange={(event) => setTargetStatus(event.target.value as 'Belum Lunas' | 'Lunas')}
-                                        className="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-slate-900 outline-none transition focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100"
-                                    >
-                                        <option value="Lunas">Lunas</option>
-                                        <option value="Belum Lunas">Belum Lunas</option>
-                                    </select>
-                                    {sameStatus && (
-                                        <p className="mt-2 text-xs text-amber-700">
-                                            Status ini sama dengan status saat ini. Pilih status lain.
-                                        </p>
-                                    )}
-                                    {errors.payment_status && <p className="mt-2 text-sm text-red-700">{errors.payment_status}</p>}
-                                </div>
 
-                                <div>
-                                    <label htmlFor="payment-reason" className="mb-2 block text-sm font-semibold text-slate-700">
-                                        Alasan Perubahan
-                                    </label>
-                                    <textarea
-                                        id="payment-reason"
-                                        value={reason}
-                                        onChange={(event) => setReason(event.target.value)}
-                                        maxLength={255}
-                                        rows={3}
-                                        className="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100"
-                                        placeholder="Contoh: Pembayaran tunai sudah diterima"
-                                    />
-                                    <p className="mt-1 text-xs text-slate-500">Minimal 5 karakter, maksimal 255 karakter.</p>
-                                    {errors.reason && <p className="mt-1 text-sm text-red-700">{errors.reason}</p>}
+                            {isMarkingPaid ? (
+                                <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                                    <p className="text-sm font-semibold text-emerald-900">Pembayaran sudah diterima?</p>
+                                    <p className="mt-1 text-sm text-emerald-800">
+                                        Status akan diubah menjadi <span className="font-semibold">Lunas</span>. Alasan standar{' '}
+                                        <span className="font-semibold">“{AUTO_PAID_REASON}”</span> otomatis dicatat pada riwayat.
+                                    </p>
                                 </div>
-                            </div>
+                            ) : (
+                                <div className="mt-3">
+                                    <p className="text-sm font-semibold text-slate-700">Alasan pengembalian ke Belum Lunas</p>
+                                    <div className="mt-2 space-y-2">
+                                        {REVERSAL_REASONS.map((option) => (
+                                            <label
+                                                key={option}
+                                                className={`flex cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 transition ${
+                                                    reversalReason === option
+                                                        ? 'border-amber-400 bg-amber-50'
+                                                        : 'border-slate-200 bg-white hover:bg-slate-50'
+                                                }`}
+                                            >
+                                                <input
+                                                    type="radio"
+                                                    name="reversal-reason"
+                                                    value={option}
+                                                    checked={reversalReason === option}
+                                                    onChange={() => setReversalReason(option)}
+                                                    className="mt-0.5 accent-amber-600"
+                                                />
+                                                <span className="text-sm text-slate-700">{option}</span>
+                                            </label>
+                                        ))}
+
+                                        <label
+                                            className={`flex cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 transition ${
+                                                reversalReason === CUSTOM_REASON
+                                                    ? 'border-amber-400 bg-amber-50'
+                                                    : 'border-slate-200 bg-white hover:bg-slate-50'
+                                            }`}
+                                        >
+                                            <input
+                                                type="radio"
+                                                name="reversal-reason"
+                                                value={CUSTOM_REASON}
+                                                checked={reversalReason === CUSTOM_REASON}
+                                                onChange={() => setReversalReason(CUSTOM_REASON)}
+                                                className="mt-0.5 accent-amber-600"
+                                            />
+                                            <span className="text-sm text-slate-700">Alasan lain</span>
+                                        </label>
+
+                                        {reversalReason === CUSTOM_REASON && (
+                                            <div className="pl-7">
+                                                <label htmlFor="payment-reason" className="mb-2 block text-sm font-semibold text-slate-700">
+                                                    Tulis alasan
+                                                </label>
+                                                <textarea
+                                                    id="payment-reason"
+                                                    value={customReason}
+                                                    onChange={(event) => setCustomReason(event.target.value)}
+                                                    maxLength={255}
+                                                    rows={3}
+                                                    autoFocus
+                                                    className="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-amber-500 focus:ring-4 focus:ring-amber-100"
+                                                    placeholder="Contoh: Pelanggan membatalkan pembayaran QR"
+                                                />
+                                                <p className="mt-1 text-xs text-slate-500">Minimal 5 karakter, maksimal 255 karakter.</p>
+                                            </div>
+                                        )}
+                                    </div>
+                                    <p className="mt-2 text-xs text-slate-500">
+                                        Pilih satu alasan agar perubahan tetap dapat ditelusuri.
+                                    </p>
+                                </div>
+                            )}
+
+                            {errors.payment_status && <p className="mt-2 text-sm text-red-700">{errors.payment_status}</p>}
+                            {errors.reason && <p className="mt-2 text-sm text-red-700">{errors.reason}</p>}
 
                             <div className="mt-4 flex justify-end gap-3">
                                 <button
@@ -274,10 +333,14 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                                 <button
                                     type="button"
                                     onClick={() => setConfirming(true)}
-                                    disabled={sameStatus || reason.trim().length < 5}
-                                    className="rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
+                                    disabled={!canSubmit}
+                                    className={
+                                        isMarkingPaid
+                                            ? 'rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60'
+                                            : 'rounded-xl bg-amber-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-amber-600/20 transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-60'
+                                    }
                                 >
-                                    Ubah Status
+                                    {isMarkingPaid ? 'Tandai Lunas' : 'Kembalikan ke Belum Lunas'}
                                 </button>
                             </div>
                         </div>
@@ -314,13 +377,15 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                     aria-labelledby="payment-confirm-title"
                 >
                     <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-xl">
-                        <h2 id="payment-confirm-title" className="text-lg font-bold text-slate-900">Konfirmasi perubahan status</h2>
+                        <h2 id="payment-confirm-title" className="text-lg font-bold text-slate-900">
+                            {isMarkingPaid ? 'Konfirmasi pembayaran' : 'Konfirmasi pengembalian status'}
+                        </h2>
                         <p className="mt-2 text-sm text-slate-600">
                             Ubah status <span className="font-semibold text-slate-900">{selected.code}</span> dari{' '}
                             <span className="font-semibold text-slate-900">{selected.payment_status}</span> menjadi{' '}
                             <span className="font-semibold text-slate-900">{targetStatus}</span>?
                         </p>
-                        <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">Alasan: {reason}</p>
+                        <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">Alasan: {effectiveReason}</p>
                         <div className="mt-6 flex justify-end gap-3">
                             <button
                                 type="button"
@@ -334,7 +399,11 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                                 type="button"
                                 onClick={submitStatusChange}
                                 disabled={submitting}
-                                className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
+                                className={
+                                    isMarkingPaid
+                                        ? 'rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60'
+                                        : 'rounded-xl bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-amber-600/20 transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-60'
+                                }
                             >
                                 {submitting ? 'Menyimpan…' : 'Konfirmasi'}
                             </button>
