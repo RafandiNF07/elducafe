@@ -310,8 +310,7 @@ Pesan validasi: "Nomor meja wajib diisi.", "Nomor meja harus lebih dari nol.", "
 | Kondisi | HTTP | Tujuan | Pesan |
 |---|---|---|---|
 | Sukses | `303` | `/orders` | `flash.success`: "Pesanan berhasil disimpan." |
-| Validasi gagal | `302` | kembali ke `/orders` | `errors` per field |
-| Menu tak tersedia | `302` | kembali ke `/orders` | `errors.items`: "Menu tidak tersedia atau sudah dihapus." |
+| Validasi gagal | `302` | kembali ke `/orders` | `errors` per field, mis. `items.0.menu_id`: "Menu tidak ditemukan." (termasuk menu yang sudah dihapus) |
 | Gangguan sistem | `302` | kembali ke `/orders` | `errors.items`: "Pesanan tidak dapat disimpan untuk sementara waktu…" |
 | Owner mengakses | `403` | — | — |
 
