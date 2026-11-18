@@ -1,4 +1,4 @@
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
 import type { MenuItem, OrdersPageProps, TransactionDisplay } from '../types';
 
@@ -17,13 +17,10 @@ interface CartEntry {
 
 export default function Orders({ auth, flash, errors, menus, transactions }: OrdersPageProps) {
     const [cart, setCart] = useState<CartEntry[]>([]);
+    const [tableNumber, setTableNumber] = useState('');
+    const [submitting, setSubmitting] = useState(false);
     const [updatingTableId, setUpdatingTableId] = useState<number | null>(null);
     const [newTableNumber, setNewTableNumber] = useState('');
-
-    const form = useForm({
-        table_number: '',
-        items: [] as Array<{ menu_id: number; quantity: number }>,
-    });
 
     const addItem = (menu: MenuItem, delta: number) => {
         setCart((current) => {
@@ -52,21 +49,28 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
     const total = cart.reduce((sum, entry) => sum + entry.menu.price * entry.quantity, 0);
 
     const submitOrder = () => {
-        if (form.processing || cart.length === 0) {
+        if (submitting || cart.length === 0) {
             return;
         }
 
-        form.setData({
-            table_number: form.data.table_number,
-            items: cart.map((entry) => ({ menu_id: entry.menu.id, quantity: entry.quantity })),
-        });
+        setSubmitting(true);
 
-        form.post('/orders', {
-            preserveScroll: true,
-            onSuccess: () => {
-                setCart([]);
+        router.post(
+            '/orders',
+            {
+                table_number: tableNumber,
+                items: cart.map((entry) => ({ menu_id: entry.menu.id, quantity: entry.quantity })),
             },
-        });
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setCart([]);
+                },
+                onFinish: () => {
+                    setSubmitting(false);
+                },
+            }
+        );
     };
 
     const updateTable = (transaction: TransactionDisplay) => {
@@ -128,11 +132,8 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
                                 min={1}
                                 step={1}
                                 required
-                                value={form.data.table_number}
-                                onChange={(event) => {
-                                    form.setData('table_number', event.target.value);
-                                    form.clearErrors('table_number');
-                                }}
+                                value={tableNumber}
+                                onChange={(event) => setTableNumber(event.target.value)}
                                 className="w-24 rounded-xl border border-slate-300 px-3 py-2 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100"
                                 placeholder="Contoh: 5"
                             />
@@ -246,7 +247,7 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
                             <button
                                 type="button"
                                 onClick={() => setCart([])}
-                                disabled={cart.length === 0 || form.processing}
+                                disabled={cart.length === 0 || submitting}
                                 className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-40"
                             >
                                 Batal
@@ -254,10 +255,10 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
                             <button
                                 type="button"
                                 onClick={submitOrder}
-                                disabled={cart.length === 0 || form.processing}
+                                disabled={cart.length === 0 || submitting}
                                 className="rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
                             >
-                                {form.processing ? 'Menyimpan…' : 'Simpan Pesanan'}
+                                {submitting ? 'Menyimpan…' : 'Simpan Pesanan'}
                             </button>
                         </div>
                     </div>
