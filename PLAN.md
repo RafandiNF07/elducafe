@@ -308,7 +308,7 @@ Nomor fase mengikuti §21 `README.md` dan dipetakan ke jadwal proposal 12 minggu
 - [x] 🔵 Sequence `transaction_code_seq` + unique index `transactions.code`.
 - [x] 🔵 Index: `transactions (transaction_date, payment_status)`, `transaction_items (transaction_id)`, unique parsial `menus (name) WHERE deleted_at IS NULL`.
 - [x] 🔵 Model: `User`, `Menu` (SoftDeletes), `Transaction`, `TransactionItem` + relasi.
-- [x] 🔵 Seeder: akun Owner & Pegawai (password kuat untuk pengembangan), menu contoh (Nasi Goreng Rp15.000, Es Teh Rp5.000, Mie Goreng Rp17.000).
+- [x] 🔵 Seeder: akun Owner & Pegawai (password kuat untuk pengembangan), 63 menu contoh sesuai foto daftar menu EL DU Cafe (makanan, mie/bakso, kopi, non-kopi, dan juice).
 - [x] 🔵 Factory untuk testing.
 - **Deliverable:** `php artisan migrate --seed` sukses dari DB kosong.
 

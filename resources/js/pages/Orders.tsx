@@ -81,6 +81,15 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
     const [submitting, setSubmitting] = useState(false);
     const [updatingTableId, setUpdatingTableId] = useState<number | null>(null);
     const [newTableNumber, setNewTableNumber] = useState('');
+    const [search, setSearch] = useState('');
+    const [categoryFilter, setCategoryFilter] = useState<'Semua' | 'Makanan' | 'Minuman'>('Semua');
+
+    const filteredMenus = menus.filter((menu) => {
+        const matchesCategory = categoryFilter === 'Semua' || menu.category === categoryFilter;
+        const matchesSearch = menu.name.toLowerCase().includes(search.trim().toLowerCase());
+
+        return matchesCategory && matchesSearch;
+    });
 
     const addItem = (menu: MenuItem, delta: number) => {
         setCart((current) => {
@@ -224,9 +233,41 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
                             </p>
                         ))}
 
+                    <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:flex-row sm:items-center">
+                        <input
+                            type="search"
+                            value={search}
+                            onChange={(event) => setSearch(event.target.value)}
+                            placeholder="Cari menu…"
+                            aria-label="Cari menu"
+                            className="h-11 w-full rounded-xl border border-slate-300 px-4 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100 sm:max-w-xs"
+                        />
+                        <div className="grid grid-cols-3 gap-1 sm:flex">
+                            {(['Semua', 'Makanan', 'Minuman'] as const).map((category) => (
+                                <button
+                                    key={category}
+                                    type="button"
+                                    onClick={() => setCategoryFilter(category)}
+                                    aria-pressed={categoryFilter === category}
+                                    className={
+                                        categoryFilter === category
+                                            ? 'min-h-11 rounded-xl bg-emerald-700 px-3 py-2 text-sm font-semibold text-white'
+                                            : 'min-h-11 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200'
+                                    }
+                                >
+                                    {category}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
                     {menus.length === 0 ? (
                         <p className="py-8 text-center text-sm text-slate-500">
                             Belum ada menu tersedia. Hubungi Owner untuk mengelola menu.
+                        </p>
+                    ) : filteredMenus.length === 0 ? (
+                        <p className="py-8 text-center text-sm text-slate-500">
+                            Menu tidak ditemukan. Coba kata kunci atau kategori lain.
                         </p>
                     ) : (
                         <>
@@ -243,7 +284,7 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-200">
-                                        {menus.map((menu) => {
+                                        {filteredMenus.map((menu) => {
                                             const entry = cart.find((item) => item.menu.id === menu.id);
                                             const quantity = entry?.quantity ?? 0;
 
@@ -277,7 +318,7 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
                             </div>
 
                             <div className="space-y-3 md:hidden">
-                                {menus.map((menu) => {
+                                {filteredMenus.map((menu) => {
                                     const entry = cart.find((item) => item.menu.id === menu.id);
                                     const quantity = entry?.quantity ?? 0;
 

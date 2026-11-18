@@ -49,6 +49,15 @@ export default function Menus({ auth, flash, errors, menus, editing }: MenusProp
     const [modal, setModal] = useState<'create' | 'edit' | null>(editing ? 'edit' : null);
     const [menuBeingEdited, setMenuBeingEdited] = useState<MenuItem | null>(editing ?? null);
     const [menuToDelete, setMenuToDelete] = useState<MenuItem | null>(null);
+    const [search, setSearch] = useState('');
+    const [categoryFilter, setCategoryFilter] = useState<'Semua' | 'Makanan' | 'Minuman'>('Semua');
+
+    const filteredMenus = menus.filter((menu) => {
+        const matchesCategory = categoryFilter === 'Semua' || menu.category === categoryFilter;
+        const matchesSearch = menu.name.toLowerCase().includes(search.trim().toLowerCase());
+
+        return matchesCategory && matchesSearch;
+    });
 
     const form = useForm({
         name: editing?.name ?? '',
@@ -156,7 +165,10 @@ export default function Menus({ auth, flash, errors, menus, editing }: MenusProp
                     )}
 
                     <div className="flex flex-wrap items-center justify-between gap-4">
-                        <p className="text-sm font-semibold text-slate-600">Menu ({menus.length})</p>
+                        <p className="text-sm font-semibold text-slate-600">
+                            Menu ({filteredMenus.length}
+                            {filteredMenus.length !== menus.length ? ` dari ${menus.length}` : ''})
+                        </p>
                         <button
                             type="button"
                             onClick={openCreate}
@@ -166,9 +178,41 @@ export default function Menus({ auth, flash, errors, menus, editing }: MenusProp
                         </button>
                     </div>
 
+                    <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:flex-row sm:items-center">
+                        <input
+                            type="search"
+                            value={search}
+                            onChange={(event) => setSearch(event.target.value)}
+                            placeholder="Cari menu…"
+                            aria-label="Cari menu"
+                            className="h-11 w-full rounded-xl border border-slate-300 px-4 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100 sm:max-w-xs"
+                        />
+                        <div className="grid grid-cols-3 gap-1 sm:flex">
+                            {(['Semua', 'Makanan', 'Minuman'] as const).map((category) => (
+                                <button
+                                    key={category}
+                                    type="button"
+                                    onClick={() => setCategoryFilter(category)}
+                                    aria-pressed={categoryFilter === category}
+                                    className={
+                                        categoryFilter === category
+                                            ? 'min-h-11 rounded-xl bg-emerald-700 px-3 py-2 text-sm font-semibold text-white'
+                                            : 'min-h-11 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200'
+                                    }
+                                >
+                                    {category}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
                     {menus.length === 0 ? (
                         <p className="py-8 text-center text-sm text-slate-500">
                             Belum ada menu. Klik tombol "Tambah Menu" untuk membuat menu pertama.
+                        </p>
+                    ) : filteredMenus.length === 0 ? (
+                        <p className="py-8 text-center text-sm text-slate-500">
+                            Menu tidak ditemukan. Coba kata kunci atau kategori lain.
                         </p>
                     ) : (
                         <>
@@ -184,7 +228,7 @@ export default function Menus({ auth, flash, errors, menus, editing }: MenusProp
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-200">
-                                        {menus.map((menu) => (
+                                        {filteredMenus.map((menu) => (
                                             <tr key={menu.id}>
                                                 <td className="px-4 py-3">
                                                     <MenuImage imageUrl={menu.image_url} category={menu.category} />
@@ -221,7 +265,7 @@ export default function Menus({ auth, flash, errors, menus, editing }: MenusProp
                             </div>
 
                             <div className="space-y-3 md:hidden">
-                                {menus.map((menu) => (
+                                {filteredMenus.map((menu) => (
                                     <article key={menu.id} className="rounded-2xl border border-slate-200 p-4">
                                         <div className="flex items-start gap-3">
                                             <MenuImage imageUrl={menu.image_url} category={menu.category} />

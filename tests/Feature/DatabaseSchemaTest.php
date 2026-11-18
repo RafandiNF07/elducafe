@@ -211,23 +211,25 @@ it('membuat akun owner dan pegawai dengan role yang benar', function () {
         ->and(User::where('username', 'pegawai')->value('role'))->toBe(User::ROLE_PEGAWAI);
 });
 
-it('membuat tiga menu contoh', function () {
+it('membuat daftar menu contoh dari foto menu', function () {
     $this->seed();
 
+    expect(Menu::count())->toBe(63);
+
     $this->assertDatabaseHas('menus', [
-        'name' => 'Nasi Goreng',
+        'name' => 'Ayam Penyet',
         'price' => 15000,
         'category' => Menu::CATEGORY_MAKANAN,
     ]);
     $this->assertDatabaseHas('menus', [
-        'name' => 'Es Teh',
-        'price' => 5000,
+        'name' => 'Kopi Gula Aren',
+        'price' => 18000,
         'category' => Menu::CATEGORY_MINUMAN,
     ]);
     $this->assertDatabaseHas('menus', [
-        'name' => 'Mie Goreng',
-        'price' => 17000,
-        'category' => Menu::CATEGORY_MAKANAN,
+        'name' => 'Juice Jeruk',
+        'price' => 10000,
+        'category' => Menu::CATEGORY_MINUMAN,
     ]);
 });
 
@@ -236,18 +238,18 @@ it('tidak menggandakan data saat seeder dijalankan ulang', function () {
     $this->seed();
 
     expect(User::count())->toBe(2)
-        ->and(Menu::count())->toBe(3);
+        ->and(Menu::count())->toBe(63);
 });
 
 it('memulihkan menu contoh yang sudah dihapus saat seeder dijalankan ulang', function () {
     $this->seed();
 
-    Menu::where('name', 'Nasi Goreng')->firstOrFail()->delete();
+    Menu::where('name', 'Ayam Penyet')->firstOrFail()->delete();
 
     $this->seed();
 
-    expect(Menu::where('name', 'Nasi Goreng')->count())->toBe(1)
-        ->and(Menu::withTrashed()->where('name', 'Nasi Goreng')->count())->toBe(1);
+    expect(Menu::where('name', 'Ayam Penyet')->count())->toBe(1)
+        ->and(Menu::withTrashed()->where('name', 'Ayam Penyet')->count())->toBe(1);
 });
 
 it('membuat kode transaksi otomatis saat transaksi disimpan', function () {
