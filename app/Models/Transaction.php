@@ -60,11 +60,15 @@ class Transaction extends Model
 
     /**
      * Generate the next transaction code from the PostgreSQL sequence.
+     *
+     * LPAD with a fixed width truncates values above 999 (1000 becomes 100),
+     * so the width grows with the sequence value while keeping at least 3 digits.
      */
     private static function nextCode(): string
     {
         return DB::selectOne(
-            "SELECT 'TRX' || LPAD(nextval('transaction_code_seq')::text, 3, '0') AS code"
+            "SELECT 'TRX' || LPAD(seq::text, GREATEST(3, length(seq::text)), '0') AS code
+             FROM (SELECT nextval('transaction_code_seq') AS seq) AS sequence_value"
         )->code;
     }
 

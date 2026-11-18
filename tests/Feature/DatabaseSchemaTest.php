@@ -183,6 +183,27 @@ it('menolak kode transaksi duplikat', function () {
     ]))->toThrow(QueryException::class);
 });
 
+it('tetap menghasilkan kode unik setelah urutan melewati 999', function () {
+    $original = DB::selectOne('SELECT last_value, is_called FROM transaction_code_seq');
+    $wasCalled = in_array($original->is_called, [true, 't', '1'], true);
+
+    DB::statement("SELECT setval('transaction_code_seq', 999, false)");
+
+    try {
+        $first = Transaction::factory()->create();
+        $second = Transaction::factory()->create();
+
+        expect($first->code)->toBe('TRX999')
+            ->and($second->code)->toBe('TRX1000');
+    } finally {
+        DB::statement(sprintf(
+            "SELECT setval('transaction_code_seq', %d, %s)",
+            (int) $original->last_value,
+            $wasCalled ? 'true' : 'false',
+        ));
+    }
+});
+
 it('membuat akun owner dan pegawai dengan role yang benar', function () {
     $this->seed();
 
