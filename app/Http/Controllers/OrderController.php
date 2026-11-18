@@ -43,12 +43,14 @@ class OrderController extends Controller
     public function store(StoreOrderRequest $request): RedirectResponse
     {
         $data = $request->validated();
+        $payNow = (bool) ($data['pay_now'] ?? false);
 
         try {
             $this->orderService->createOrder(
                 tableNumber: (int) $data['table_number'],
                 items: $data['items'],
                 createdBy: $request->user()->id,
+                payNow: $payNow,
             );
         } catch (ValidationException $exception) {
             throw $exception;
@@ -63,7 +65,9 @@ class OrderController extends Controller
 
         return redirect()
             ->route('orders.index', status: 303)
-            ->with('success', 'Pesanan berhasil disimpan.');
+            ->with('success', $payNow
+                ? 'Pesanan berhasil disimpan dan ditandai Lunas.'
+                : 'Pesanan berhasil disimpan.');
     }
 
     public function updateTable(Transaction $transaction, UpdateTableRequest $request): RedirectResponse

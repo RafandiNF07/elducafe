@@ -18,11 +18,7 @@ class PaymentService
      */
     public function updateStatus(Transaction $transaction, string $status, string $reason, int $changedBy): Transaction
     {
-        if (! in_array($status, [Transaction::STATUS_BELUM_LUNAS, Transaction::STATUS_LUNAS], true)) {
-            throw ValidationException::withMessages([
-                'payment_status' => 'Status pembayaran tidak valid.',
-            ]);
-        }
+        $this->assertValidStatus($status);
 
         return DB::transaction(function () use ($transaction, $status, $reason, $changedBy): Transaction {
             $locked = Transaction::query()
@@ -33,23 +29,45 @@ class PaymentService
                 throw new ModelNotFoundException('Transaksi tidak ditemukan.');
             }
 
-            if ($locked->payment_status === $status) {
-                throw ValidationException::withMessages([
-                    'payment_status' => "Status pembayaran sudah {$status}.",
-                ]);
-            }
-
-            PaymentStatusHistory::create([
-                'transaction_id' => $locked->id,
-                'from_status' => $locked->payment_status,
-                'to_status' => $status,
-                'reason' => $reason,
-                'changed_by' => $changedBy,
-            ]);
-
-            $locked->update(['payment_status' => $status]);
-
-            return $locked->fresh(['items', 'paymentStatusHistories.changedBy']);
+            return $this->applyStatusChange($locked, $status, $reason, $changedBy);
         });
+    }
+
+    /**
+     * Apply a status change to a transaction that is already inside a DB transaction.
+     *
+     * Used by OrderService when a customer pays immediately after ordering, so the
+     * order, its items, and the payment audit are committed or rolled back together.
+     */
+    public function applyStatusChange(Transaction $transaction, string $status, string $reason, int $changedBy): Transaction
+    {
+        $this->assertValidStatus($status);
+
+        if ($transaction->payment_status === $status) {
+            throw ValidationException::withMessages([
+                'payment_status' => "Status pembayaran sudah {$status}.",
+            ]);
+        }
+
+        PaymentStatusHistory::create([
+            'transaction_id' => $transaction->id,
+            'from_status' => $transaction->payment_status,
+            'to_status' => $status,
+            'reason' => $reason,
+            'changed_by' => $changedBy,
+        ]);
+
+        $transaction->update(['payment_status' => $status]);
+
+        return $transaction->fresh(['items', 'paymentStatusHistories.changedBy']);
+    }
+
+    private function assertValidStatus(string $status): void
+    {
+        if (! in_array($status, [Transaction::STATUS_BELUM_LUNAS, Transaction::STATUS_LUNAS], true)) {
+            throw ValidationException::withMessages([
+                'payment_status' => 'Status pembayaran tidak valid.',
+            ]);
+        }
     }
 }

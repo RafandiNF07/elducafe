@@ -514,6 +514,7 @@ sementara mengikuti DK yang telah dicatat.
 | K-07 | "Ingat perangkat ini" | **Diizinkan** | Memakai `remember_token` yang sudah ada; bukan use case baru. |
 | K-08 | Grafik penjualan 7 hari | **Opsional, di luar DoD** | Tidak ada di proposal/UC-06. Bila dikerjakan: agregasi 7 hari + bar CSS tanpa library. |
 | K-09 | Waktu transaksi | **Dari `created_at` (WIB)** | `transaction_date` tetap tanggal; tidak perlu kolom jam baru. |
+| K-10 | Pembayaran langsung saat pemesanan | **Diizinkan lewat aksi "Simpan & Lunas"** | Transaksi tetap dibuat `Belum Lunas` lalu langsung diubah ke `Lunas` dengan audit dan alasan "Pembayaran diterima saat pemesanan." dalam satu transaksi DB. Default UC-03 tetap `Belum Lunas`. |
 
 > **Catatan konflik dokumen (diselesaikan):** Proposal §2 butir 3, §3 huruf e,
 > dan §5 butir iii menyebut pengaturan status menjadi "Lunas" atau "Belum Lunas",
@@ -523,7 +524,7 @@ sementara mengikuti DK yang telah dicatat.
 
 > **Prioritas acuan:** proposal dan use case specification/scenario adalah acuan
 > tertinggi, disusul dokumen instruksi (`README.md`, `COMPACTION.md`, `PLAN.md`).
-> K-02, K-03, K-05, K-06, K-07, dan K-08 adalah ekstensi yang disetujui secara
+> K-02, K-03, K-05, K-06, K-07, K-08, dan K-10 adalah ekstensi yang disetujui secara
 > sadar, bukan bagian dari dokumen proposal.
 
 ### 7.2 Keputusan yang masih terbuka

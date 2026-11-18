@@ -79,6 +79,7 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
     const [cart, setCart] = useState<CartEntry[]>([]);
     const [tableNumber, setTableNumber] = useState('');
     const [submitting, setSubmitting] = useState(false);
+    const [confirmingPayNow, setConfirmingPayNow] = useState(false);
     const [updatingTableId, setUpdatingTableId] = useState<number | null>(null);
     const [newTableNumber, setNewTableNumber] = useState('');
     const [search, setSearch] = useState('');
@@ -121,7 +122,12 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
 
     const total = cart.reduce((sum, entry) => sum + entry.menu.price * entry.quantity, 0);
 
-    const submitOrder = () => {
+    const orderError =
+        errors.table_number ??
+        errors.items ??
+        Object.entries(errors).find(([key]) => key.startsWith('items.'))?.[1];
+
+    const submitOrder = (payNow = false) => {
         if (submitting || cart.length === 0) {
             return;
         }
@@ -133,11 +139,14 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
             {
                 table_number: tableNumber,
                 items: cart.map((entry) => ({ menu_id: entry.menu.id, quantity: entry.quantity })),
+                pay_now: payNow,
             },
             {
                 preserveScroll: true,
+                preserveState: true,
                 onSuccess: () => {
                     setCart([]);
+                    setConfirmingPayNow(false);
                 },
                 onFinish: () => {
                     setSubmitting(false);
@@ -170,7 +179,7 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
         <>
             <Head title="Pemesanan | ELDU-SAJI" />
 
-            <main className="min-h-screen bg-slate-100 p-4 pb-44 sm:p-6 md:pb-6">
+            <main className="min-h-screen bg-slate-100 p-4 pb-56 sm:p-6 md:pb-6">
                 <section className="mx-auto flex max-w-6xl flex-col gap-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:rounded-3xl sm:p-8">
                     {auth.user && <AppNav user={auth.user} />}
 
@@ -374,23 +383,33 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
                                 <p className="text-2xl font-bold text-slate-950">{formatRupiah(total)}</p>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-2">
+                            <div className="space-y-2">
                                 <button
                                     type="button"
-                                    onClick={() => setCart([])}
+                                    onClick={() => setConfirmingPayNow(true)}
                                     disabled={cart.length === 0 || submitting}
-                                    className="min-h-11 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.98] active:bg-slate-200 disabled:opacity-40"
+                                    className="min-h-11 w-full rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                                 >
-                                    Batal
+                                    Simpan &amp; Lunas
                                 </button>
-                                <button
-                                    type="button"
-                                    onClick={submitOrder}
-                                    disabled={cart.length === 0 || submitting}
-                                    className="min-h-11 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
-                                >
-                                    {submitting ? 'Menyimpan…' : 'Simpan'}
-                                </button>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setCart([])}
+                                        disabled={cart.length === 0 || submitting}
+                                        className="min-h-11 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.98] active:bg-slate-200 disabled:opacity-40"
+                                    >
+                                        Batal
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => submitOrder(false)}
+                                        disabled={cart.length === 0 || submitting}
+                                        className="min-h-11 rounded-xl border border-emerald-700 px-4 py-2.5 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-50 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                                    >
+                                        {submitting ? 'Menyimpan…' : 'Simpan'}
+                                    </button>
+                                </div>
                             </div>
                         </aside>
                     </div>
@@ -403,23 +422,33 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
                                 </p>
                                 <p className="text-2xl font-bold text-slate-950">{formatRupiah(total)}</p>
                             </div>
-                            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3">
+                            <div className="space-y-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
                                 <button
                                     type="button"
-                                    onClick={() => setCart([])}
+                                    onClick={() => setConfirmingPayNow(true)}
                                     disabled={cart.length === 0 || submitting}
-                                    className="min-h-11 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.98] active:bg-slate-200 disabled:opacity-40"
+                                    className="min-h-11 w-full rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
                                 >
-                                    Batal
+                                    Simpan &amp; Lunas
                                 </button>
-                                <button
-                                    type="button"
-                                    onClick={submitOrder}
-                                    disabled={cart.length === 0 || submitting}
-                                    className="min-h-11 rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
-                                >
-                                    {submitting ? 'Menyimpan…' : 'Simpan Pesanan'}
-                                </button>
+                                <div className="grid grid-cols-2 gap-2 sm:flex sm:gap-3">
+                                    <button
+                                        type="button"
+                                        onClick={() => setCart([])}
+                                        disabled={cart.length === 0 || submitting}
+                                        className="min-h-11 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.98] active:bg-slate-200 disabled:opacity-40"
+                                    >
+                                        Batal
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => submitOrder(false)}
+                                        disabled={cart.length === 0 || submitting}
+                                        className="min-h-11 rounded-xl border border-emerald-700 px-5 py-2.5 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-50 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                                    >
+                                        {submitting ? 'Menyimpan…' : 'Simpan Pesanan'}
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -597,6 +626,50 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
                     </section>
                 )}
             </main>
+
+            {confirmingPayNow && (
+                <section
+                    className="fixed inset-0 z-[60] flex size-full items-center justify-center bg-slate-900/50 p-4 sm:p-6"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="pay-now-title"
+                >
+                    <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl sm:rounded-3xl sm:p-6">
+                        <h2 id="pay-now-title" className="text-lg font-bold text-slate-900">
+                            Pembayaran sudah diterima?
+                        </h2>
+                        <p className="mt-2 text-sm text-slate-600">
+                            Pesanan <span className="font-semibold text-slate-900">{cart.length} menu</span> untuk meja{' '}
+                            <span className="font-semibold text-slate-900">{tableNumber || '—'}</span> akan disimpan dan
+                            langsung ditandai <span className="font-semibold text-slate-900">Lunas</span>.
+                        </p>
+                        <p className="mt-2 text-lg font-bold text-slate-950">Total {formatRupiah(total)}</p>
+                        {orderError && (
+                            <p className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">
+                                {orderError}
+                            </p>
+                        )}
+                        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-3">
+                            <button
+                                type="button"
+                                onClick={() => setConfirmingPayNow(false)}
+                                disabled={submitting}
+                                className="min-h-11 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => submitOrder(true)}
+                                disabled={submitting || cart.length === 0}
+                                className="min-h-11 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-700/20 transition hover:bg-emerald-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                                {submitting ? 'Menyimpan…' : 'Konfirmasi & Simpan'}
+                            </button>
+                        </div>
+                    </div>
+                </section>
+            )}
         </>
     );
 }

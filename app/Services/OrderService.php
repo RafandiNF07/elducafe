@@ -9,17 +9,23 @@ use Illuminate\Support\Facades\DB;
 
 class OrderService
 {
+    public function __construct(
+        private readonly PaymentService $paymentService,
+    ) {}
+
     /**
      * Create a new transaction from the given order payload.
      *
      * All calculation is performed server-side using prices from the database.
      * Items are snapshotted (menu_name, unit_price) at the time of ordering.
+     * When the customer pays immediately, the payment audit is written inside
+     * the same database transaction as the order.
      *
      * @param  array<int, array{menu_id: int, quantity: int}>  $items
      */
-    public function createOrder(int $tableNumber, array $items, int $createdBy): Transaction
+    public function createOrder(int $tableNumber, array $items, int $createdBy, bool $payNow = false): Transaction
     {
-        return DB::transaction(function () use ($tableNumber, $items, $createdBy): Transaction {
+        return DB::transaction(function () use ($tableNumber, $items, $createdBy, $payNow): Transaction {
             $menuIds = collect($items)->pluck('menu_id')->all();
 
             $menus = Menu::query()
@@ -64,6 +70,15 @@ class OrderService
                 TransactionItem::create(array_merge($ti, [
                     'transaction_id' => $transaction->id,
                 ]));
+            }
+
+            if ($payNow) {
+                $this->paymentService->applyStatusChange(
+                    transaction: $transaction,
+                    status: Transaction::STATUS_LUNAS,
+                    reason: 'Pembayaran diterima saat pemesanan.',
+                    changedBy: $createdBy,
+                );
             }
 
             return $transaction->load('items');

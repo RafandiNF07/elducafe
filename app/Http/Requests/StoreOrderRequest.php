@@ -19,6 +19,7 @@ class StoreOrderRequest extends FormRequest
             'items' => ['required', 'array', 'min:1'],
             'items.*.menu_id' => ['required', 'integer', Rule::exists('menus', 'id')->withoutTrashed()],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'pay_now' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -37,6 +38,7 @@ class StoreOrderRequest extends FormRequest
             'items.*.quantity.required' => 'Jumlah wajib diisi.',
             'items.*.quantity.integer' => 'Jumlah harus berupa bilangan bulat.',
             'items.*.quantity.min' => 'Jumlah harus lebih dari nol.',
+            'pay_now.boolean' => 'Pilihan pembayaran tidak valid.',
         ];
     }
 }

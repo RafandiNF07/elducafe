@@ -1,10 +1,12 @@
 <?php
 
 use App\Models\Menu;
+use App\Models\PaymentStatusHistory;
 use App\Models\Transaction;
 use App\Models\TransactionItem;
 use App\Models\User;
 use App\Services\OrderService;
+use App\Services\PaymentService;
 use Inertia\Testing\AssertableInertia as Assert;
 
 it('menampilkan halaman pemesanan dengan menu dan transaksi hari ini untuk pegawai', function () {
@@ -358,6 +360,93 @@ it('menampilkan flash success setelah menyimpan pesanan', function () {
 
     $response->assertStatus(303)
         ->assertSessionHas('success', 'Pesanan berhasil disimpan.');
+});
+
+it('menyimpan pesanan langsung lunas dalam satu permintaan', function () {
+    $pegawai = User::factory()->pegawai()->create();
+    $menu = Menu::factory()->create(['name' => 'Ayam Penyet', 'price' => 15000]);
+
+    $response = $this->actingAs($pegawai)->post(route('orders.store'), [
+        'table_number' => 7,
+        'items' => [
+            ['menu_id' => $menu->id, 'quantity' => 2],
+        ],
+        'pay_now' => true,
+    ]);
+
+    $response->assertStatus(303)
+        ->assertSessionHas('success', 'Pesanan berhasil disimpan dan ditandai Lunas.');
+
+    $transaction = Transaction::latest('id')->sole();
+
+    expect($transaction)
+        ->table_number->toBe(7)
+        ->total_amount->toBe(30000)
+        ->payment_status->toBe(Transaction::STATUS_LUNAS)
+        ->created_by->toBe($pegawai->id);
+
+    $history = PaymentStatusHistory::where('transaction_id', $transaction->id)->sole();
+
+    expect($history)
+        ->from_status->toBe(Transaction::STATUS_BELUM_LUNAS)
+        ->to_status->toBe(Transaction::STATUS_LUNAS)
+        ->reason->toBe('Pembayaran diterima saat pemesanan.')
+        ->changed_by->toBe($pegawai->id);
+});
+
+it('tetap membuat pesanan belum lunas bila pay_now tidak dikirim', function () {
+    $pegawai = User::factory()->pegawai()->create();
+    $menu = Menu::factory()->create();
+
+    $this->actingAs($pegawai)->post(route('orders.store'), [
+        'table_number' => 3,
+        'items' => [
+            ['menu_id' => $menu->id, 'quantity' => 1],
+        ],
+    ])->assertStatus(303);
+
+    expect(Transaction::latest('id')->sole()->payment_status)->toBe(Transaction::STATUS_BELUM_LUNAS)
+        ->and(PaymentStatusHistory::count())->toBe(0);
+});
+
+it('tidak menyimpan pesanan maupun audit bila penyimpanan gagal saat bayar langsung', function () {
+    $pegawai = User::factory()->pegawai()->create();
+    $menu = Menu::factory()->create();
+
+    $this->mock(PaymentService::class, function ($mock) {
+        $mock->shouldReceive('applyStatusChange')
+            ->once()
+            ->andThrow(new RuntimeException('database tidak tersedia'));
+    });
+
+    $response = $this->actingAs($pegawai)->post(route('orders.store'), [
+        'table_number' => 5,
+        'items' => [
+            ['menu_id' => $menu->id, 'quantity' => 1],
+        ],
+        'pay_now' => true,
+    ]);
+
+    $response->assertRedirect(route('orders.index'))
+        ->assertSessionHasErrors(['items' => 'Pesanan tidak dapat disimpan untuk sementara waktu…']);
+
+    expect(Transaction::count())->toBe(0)
+        ->and(PaymentStatusHistory::count())->toBe(0);
+});
+
+it('menolak nilai pay_now yang bukan boolean', function () {
+    $pegawai = User::factory()->pegawai()->create();
+    $menu = Menu::factory()->create();
+
+    $this->from(route('orders.index'))->actingAs($pegawai)->post(route('orders.store'), [
+        'table_number' => 5,
+        'items' => [
+            ['menu_id' => $menu->id, 'quantity' => 1],
+        ],
+        'pay_now' => 'mungkin',
+    ])->assertSessionHasErrors('pay_now');
+
+    expect(Transaction::count())->toBe(0);
 });
 
 it('berhasil mengubah nomor meja transaksi yang sudah tersimpan', function () {

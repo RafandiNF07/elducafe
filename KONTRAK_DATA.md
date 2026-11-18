@@ -249,6 +249,7 @@ Akses lintas role ditolak `403`. URL dan nama route tidak berubah saat isi halam
 | 14 November 2026 | Draf awal untuk Fase 2 (UC-01) |
 | 17 November 2026 | Menambahkan kontrak UC-03 (Fase 4) |
 | 18 November 2026 | Menambahkan kontrak UC-04, UC-05, dan UC-06 (Fase 5–7) |
+| 18 November 2026 | Menambahkan `pay_now` pada UC-03 untuk pembayaran langsung saat pemesanan |
 
 ---
 
@@ -275,7 +276,7 @@ Props halaman:
 
 `TransactionDisplay` berisi `id`, `code`, `table_number`, `transaction_date` (`YYYY-MM-DD`), `total_amount`, `payment_status`, `created_at` (ISO 8601), dan `items` (daftar `TransactionItemDisplay`).
 
-Elemen UI: nomor meja, daftar menu dengan pengubah jumlah (+/−), total, tombol **Simpan Pesanan** dan **Batal**; daftar transaksi hari ini dengan aksi **Ubah** nomor meja.
+Elemen UI: nomor meja, daftar menu dengan pengubah jumlah (+/−), total, tombol **Simpan Pesanan**, **Simpan & Lunas**, dan **Batal**; daftar transaksi hari ini dengan aksi **Ubah** nomor meja. **Simpan & Lunas** dipakai bila pelanggan membayar langsung setelah memesan.
 
 ### 8.3 `POST /orders` — request
 
@@ -285,7 +286,8 @@ Elemen UI: nomor meja, daftar menu dengan pengubah jumlah (+/−), total, tombol
   "items": [
     { "menu_id": 1, "quantity": 2 },
     { "menu_id": 2, "quantity": 1 }
-  ]
+  ],
+  "pay_now": false
 }
 ```
 
@@ -295,10 +297,11 @@ Elemen UI: nomor meja, daftar menu dengan pengubah jumlah (+/−), total, tombol
 | `items` | array | ya | minimal 1 elemen |
 | `items.*.menu_id` | integer | ya | ada di `menus` dan belum dihapus |
 | `items.*.quantity` | integer | ya | > 0 |
+| `pay_now` | boolean | tidak | Default `false`; `true` = simpan dan langsung tandai Lunas |
 
 Perhitungan **seluruhnya di server**: `subtotal = unit_price × quantity`, `total = Σ subtotal`, dengan `unit_price` diambil dari basis data. Harga dari klien diabaikan.
 
-Pesan validasi: "Nomor meja wajib diisi.", "Nomor meja harus lebih dari nol.", "Pesanan harus memiliki minimal satu item.", "Menu wajib dipilih.", "Menu tidak ditemukan.", "Jumlah wajib diisi.", "Jumlah harus lebih dari nol."
+Pesan validasi: "Nomor meja wajib diisi.", "Nomor meja harus lebih dari nol.", "Pesanan harus memiliki minimal satu item.", "Menu wajib dipilih.", "Menu tidak ditemukan.", "Jumlah wajib diisi.", "Jumlah harus lebih dari nol.", "Pilihan pembayaran tidak valid."
 
 ### 8.4 Perilaku server
 
@@ -307,15 +310,17 @@ Pesan validasi: "Nomor meja wajib diisi.", "Nomor meja harus lebih dari nol.", "
    - mengambil menu per `menu_id` (query Eloquent, otomatis mengecualikan soft delete);
    - menghitung subtotal/total;
    - membuat `Transaction` dengan `payment_status = Belum Lunas`, `transaction_date` dari `now('Asia/Jakarta')`, `code` dari sequence `transaction_code_seq`;
-   - membuat `TransactionItem` dengan snapshot `menu_name` dan `unit_price`.
-3. Kegagalan apa pun (menu tak tersedia, galat DB) menggelindingkan transaksi: tidak ada transaksi parsial.
-4. Redirect `303` ke `orders.index` dengan `flash.success`: "Pesanan berhasil disimpan."
+   - membuat `TransactionItem` dengan snapshot `menu_name` dan `unit_price`;
+   - bila `pay_now = true`, mencatat `payment_status_histories` (`Belum Lunas → Lunas`, alasan "Pembayaran diterima saat pemesanan.") dan mengubah status menjadi `Lunas` **dalam transaksi DB yang sama**.
+3. Kegagalan apa pun (menu tak tersedia, galat DB, gagal menandai Lunas) menggelindingkan transaksi: tidak ada transaksi parsial.
+4. Redirect `303` ke `orders.index` dengan `flash.success`: "Pesanan berhasil disimpan." atau "Pesanan berhasil disimpan dan ditandai Lunas." bila `pay_now = true`.
 
 ### 8.5 Respons
 
 | Kondisi | HTTP | Tujuan | Pesan |
 |---|---|---|---|
 | Sukses | `303` | `/orders` | `flash.success`: "Pesanan berhasil disimpan." |
+| Sukses bayar langsung | `303` | `/orders` | `flash.success`: "Pesanan berhasil disimpan dan ditandai Lunas." |
 | Validasi gagal | `302` | kembali ke `/orders` | `errors` per field, mis. `items.0.menu_id`: "Menu tidak ditemukan." (termasuk menu yang sudah dihapus) |
 | Gangguan sistem | `302` | kembali ke `/orders` | `errors.items`: "Pesanan tidak dapat disimpan untuk sementara waktu…" |
 | Owner mengakses | `403` | — | — |
@@ -373,9 +378,11 @@ export interface OrdersPageProps extends SharedProps {
 ### 8.8 State UI
 
 - Tombol **Simpan Pesanan** dinonaktifkan selama `form.processing` atau keranjang kosong (anti double-submit).
+- Tombol **Simpan & Lunas** membuka modal konfirmasi; setelah dikonfirmasi, pesanan disimpan dan langsung berstatus `Lunas` dengan audit.
 - Tombol **Batal** mengosongkan keranjang tanpa mengirim request.
 - Total ditampilkan `Rp15.000` (tanpa desimal) dan dihitung di klien hanya untuk pratinjau; nilai resmi tetap dari server.
 - Ubah nomor meja: klik **Ubah**, isi nomor baru, **Simpan**/**Batal**.
+- Di layar ≥ 1024 px, daftar menu dan keranjang tampil dua panel; di layar lebih kecil, total dan tombol aksi berada di bar bawah.
 
 ---
 
