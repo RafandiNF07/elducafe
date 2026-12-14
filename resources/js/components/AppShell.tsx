@@ -1,9 +1,9 @@
 import { Link } from '@inertiajs/react';
-import { BarChart3, Clock, LogOut, Utensils } from 'lucide-react';
+import { BarChart3, Clock, Home, LogOut, Utensils } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { AuthUser } from '../types';
 
-export type ShellActive = 'pesanan' | 'pembayaran' | 'riwayat' | 'rekap' | 'menu';
+export type ShellActive = 'beranda' | 'pesanan' | 'pembayaran' | 'riwayat' | 'rekap' | 'menu';
 
 interface AppShellProps {
     user: AuthUser;
@@ -12,12 +12,14 @@ interface AppShellProps {
 }
 
 const pegawaiLinks = [
+    { key: 'beranda', href: '/beranda', label: 'Beranda' },
     { key: 'pesanan', href: '/orders', label: 'Pesanan' },
     { key: 'pembayaran', href: '/payments', label: 'Pembayaran' },
     { key: 'riwayat', href: '/transactions', label: 'Riwayat' },
 ] as const;
 
 const ownerLinks = [
+    { key: 'beranda', href: '/beranda', label: 'Beranda', icon: Home },
     { key: 'rekap', href: '/reports/daily', label: 'Rekapitulasi', icon: BarChart3 },
     { key: 'menu', href: '/menus', label: 'Kelola Menu', icon: Utensils },
     { key: 'riwayat', href: '/transactions', label: 'Riwayat Transaksi', icon: Clock },

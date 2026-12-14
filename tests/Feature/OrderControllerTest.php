@@ -21,7 +21,7 @@ it('menampilkan halaman pemesanan dengan menu dan transaksi hari ini untuk pegaw
     $this->actingAs($pegawai)->get(route('orders.index'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('Orders')
+            ->component('HalamanPemesanan')
             ->has('menus', 1)
             ->where('menus.0.name', 'Nasi Goreng')
             ->has('transactions', 1)
@@ -308,6 +308,7 @@ it('menampilkan pesan gagal saat gangguan penyimpanan dan tidak membuat transaks
     $this->mock(OrderService::class, function ($mock) {
         $mock->shouldReceive('createOrder')
             ->once()
+            ->with(Mockery::type('int'), Mockery::type('array'), Mockery::type('int'))
             ->andThrow(new RuntimeException('database tidak tersedia'));
     });
 
@@ -362,7 +363,7 @@ it('menampilkan flash success setelah menyimpan pesanan', function () {
         ->assertSessionHas('success', 'Pesanan berhasil disimpan.');
 });
 
-it('menyimpan pesanan langsung lunas dalam satu permintaan', function () {
+it('mengabaikan pay_now dan tetap menyimpan pesanan sebagai Belum Lunas', function () {
     $pegawai = Akun::factory()->pegawai()->create();
     $menu = Menu::factory()->create(['nama' => 'Ayam Penyet', 'harga' => 15000]);
 
@@ -375,14 +376,14 @@ it('menyimpan pesanan langsung lunas dalam satu permintaan', function () {
     ]);
 
     $response->assertStatus(303)
-        ->assertSessionHas('success', 'Pesanan berhasil disimpan dan ditandai Lunas.');
+        ->assertSessionHas('success', 'Pesanan berhasil disimpan.');
 
     $transaksi = Transaksi::latest('tanggal')->sole();
 
     expect($transaksi)
         ->noMeja->toBe(7)
         ->totalHarga->toBe('30000.00')
-        ->statusPembayaran->toBe(Transaksi::STATUS_LUNAS)
+        ->statusPembayaran->toBe(Transaksi::STATUS_BELUM_LUNAS)
         ->idAkun->toBe($pegawai->idAkun);
 });
 
@@ -398,45 +399,6 @@ it('tetap membuat pesanan belum lunas bila pay_now tidak dikirim', function () {
     ])->assertStatus(303);
 
     expect(Transaksi::latest('tanggal')->sole()->statusPembayaran)->toBe(Transaksi::STATUS_BELUM_LUNAS);
-});
-
-it('tidak menyimpan pesanan bila penyimpanan gagal saat bayar langsung', function () {
-    $pegawai = Akun::factory()->pegawai()->create();
-    $menu = Menu::factory()->create();
-
-    $this->mock(OrderService::class, function ($mock) {
-        $mock->shouldReceive('createOrder')
-            ->once()
-            ->andThrow(new RuntimeException('database tidak tersedia'));
-    });
-
-    $response = $this->actingAs($pegawai)->post(route('orders.store'), [
-        'noMeja' => 5,
-        'items' => [
-            ['idMenu' => $menu->idMenu, 'jumlah' => 1],
-        ],
-        'pay_now' => true,
-    ]);
-
-    $response->assertRedirect(route('orders.index'))
-        ->assertSessionHasErrors(['items' => 'Pesanan tidak dapat disimpan untuk sementara waktu…']);
-
-    expect(Transaksi::count())->toBe(0);
-});
-
-it('menolak nilai pay_now yang bukan boolean', function () {
-    $pegawai = Akun::factory()->pegawai()->create();
-    $menu = Menu::factory()->create();
-
-    $this->from(route('orders.index'))->actingAs($pegawai)->post(route('orders.store'), [
-        'noMeja' => 5,
-        'items' => [
-            ['idMenu' => $menu->idMenu, 'jumlah' => 1],
-        ],
-        'pay_now' => 'mungkin',
-    ])->assertSessionHasErrors('pay_now');
-
-    expect(Transaksi::count())->toBe(0);
 });
 
 it('berhasil mengubah nomor meja transaksi yang sudah tersimpan', function () {

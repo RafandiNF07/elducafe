@@ -17,15 +17,11 @@ export interface SharedProps {
     errors: Record<string, string>;
 }
 
-export interface LoginProps extends SharedProps {
-    role?: Role;
-}
+export type LoginProps = SharedProps;
 
 export interface LoginForm {
-    role: Role;
     username: string;
     password: string;
-    remember: boolean;
 }
 
 export interface MenuItem {
@@ -85,48 +81,18 @@ export interface TransactionDisplay {
     items: TransactionItemDisplay[];
 }
 
-export interface PaymentHistoryDisplay {
-    id: number;
-    from_status: 'Belum Lunas' | 'Lunas';
-    to_status: 'Belum Lunas' | 'Lunas';
-    reason: string;
-    changed_by: string | null;
-    created_at: string | null;
-}
-
-export interface PaymentTransactionDisplay extends TransactionDisplay {
-    histories: PaymentHistoryDisplay[];
-}
-
 export interface OrdersPageProps extends SharedProps {
     menus: MenuItem[];
     transactions: TransactionDisplay[];
 }
 
 export interface PaymentsPageProps extends SharedProps {
-    transactions: PaymentTransactionDisplay[];
+    transactions: TransactionDisplay[];
     loadError?: string | null;
 }
 
-export interface PaginationLink {
-    url: string | null;
-    label: string;
-    active: boolean;
-}
-
-export interface TransactionPaginator {
-    data: TransactionDisplay[];
-    links: PaginationLink[];
-    current_page: number;
-    last_page: number;
-    from: number | null;
-    to: number | null;
-    total: number;
-}
-
 export interface TransactionsPageProps extends SharedProps {
-    transactions: TransactionPaginator | null;
-    filterDate: string | null;
+    transactions: TransactionDisplay[] | null;
     selected: TransactionDisplay | null;
     loadError?: string | null;
 }

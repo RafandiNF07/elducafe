@@ -6,6 +6,7 @@ use Database\Factories\AkunFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 
 class Akun extends Authenticatable
@@ -100,5 +101,21 @@ class Akun extends Authenticatable
         }
 
         return $akun;
+    }
+
+    /**
+     * Akhiri sesi akun yang sedang aktif (class diagram Akun).
+     */
+    public static function akhiriSesi(int $idAkun): bool
+    {
+        if ((int) Auth::id() !== $idAkun) {
+            return false;
+        }
+
+        Auth::logout();
+        session()->invalidate();
+        session()->regenerateToken();
+
+        return true;
     }
 }

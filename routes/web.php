@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\HomeController;
 use App\Http\Controllers\MenuController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PaymentController;
@@ -35,6 +36,9 @@ Route::get('/health', function () {
 })->name('health');
 
 Route::middleware('auth')->group(function () {
+    Route::get('/beranda', [HomeController::class, 'index'])
+        ->name('halaman-utama');
+
     Route::get('/menus', [MenuController::class, 'index'])
         ->middleware('role:owner')
         ->name('menus.index');

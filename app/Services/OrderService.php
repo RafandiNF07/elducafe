@@ -14,16 +14,15 @@ class OrderService
     /**
      * Create a new transaction from the given order payload.
      *
-     * All calculation is performed server-side using prices from the database
-     * (hargaSatuan diambil dari menu.harga). When the customer pays
-     * immediately, the status is changed to Lunas inside the same database
-     * transaction as the order.
+     * Seluruh perhitungan dilakukan di server memakai harga dari basis data.
+     * Sesuai use case specification UC-03, transaksi baru selalu berstatus
+     * Belum Lunas.
      *
      * @param  array<int, array{menu_id: int, quantity: int}>  $items
      */
-    public function createOrder(int $tableNumber, array $items, int $createdBy, bool $payNow = false): Transaksi
+    public function createOrder(int $tableNumber, array $items, int $createdBy): Transaksi
     {
-        return DB::transaction(function () use ($tableNumber, $items, $createdBy, $payNow): Transaksi {
+        return DB::transaction(function () use ($tableNumber, $items, $createdBy): Transaksi {
             $menuIds = collect($items)->pluck('menu_id')->all();
 
             $menus = Menu::query()
@@ -69,10 +68,6 @@ class OrderService
                 ]));
             }
 
-            if ($payNow) {
-                $transaksi->perbaruiStatusPembayaran(Transaksi::STATUS_LUNAS);
-            }
-
             return $transaksi->load('detailTransaksi');
         });
     }
@@ -84,7 +79,7 @@ class OrderService
      */
     public function updateTableNumber(Transaksi $transaction, int $tableNumber): Transaksi
     {
-        $transaction->ubahNomorMeja($tableNumber);
+        Transaksi::ubahNomorMeja($transaction->idTransaksi, $tableNumber);
 
         return $transaction->fresh();
     }

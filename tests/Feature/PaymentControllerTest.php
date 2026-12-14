@@ -18,12 +18,11 @@ it('menampilkan daftar transaksi dan status pembayaran untuk pegawai', function 
         ->get(route('payments.index'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('Payments')
+            ->component('HalamanStatusPembayaran')
             ->has('transactions', 1)
             ->where('transactions.0.code', 'TRX001')
             ->where('transactions.0.payment_status', Transaksi::STATUS_BELUM_LUNAS)
             ->where('transactions.0.total_amount', '40000.00')
-            ->has('transactions.0.histories', 0)
             ->where('transactions.0.creator', $pegawai->username)
         );
 });
@@ -35,7 +34,7 @@ it('menampilkan halaman pembayaran kosong bila belum ada transaksi', function ()
         ->get(route('payments.index'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('Payments')
+            ->component('HalamanStatusPembayaran')
             ->has('transactions', 0)
         );
 });
@@ -59,7 +58,6 @@ it('mengubah status dari Belum Lunas menjadi Lunas', function () {
 
     $response = $this->actingAs($pegawai)->patch(route('payments.update', $transaksi), [
         'statusPembayaran' => Transaksi::STATUS_LUNAS,
-        'reason' => 'Pembayaran tunai sudah diterima',
     ]);
 
     $response->assertStatus(303)
@@ -69,100 +67,44 @@ it('mengubah status dari Belum Lunas menjadi Lunas', function () {
     expect($transaksi->fresh()->statusPembayaran)->toBe(Transaksi::STATUS_LUNAS);
 });
 
-it('mengubah status dari Lunas kembali menjadi Belum Lunas', function () {
+it('menolak pembalikan status Lunas kembali menjadi Belum Lunas', function () {
     $pegawai = Akun::factory()->pegawai()->create();
     $transaksi = Transaksi::factory()->create([
         'statusPembayaran' => Transaksi::STATUS_LUNAS,
         'idAkun' => $pegawai->idAkun,
     ]);
 
-    $this->actingAs($pegawai)->patch(route('payments.update', $transaksi), [
-        'payment_status' => Transaksi::STATUS_BELUM_LUNAS,
-        'reason' => 'Pembayaran dibatalkan pelanggan',
-    ])->assertStatus(303);
-
-    expect($transaksi->fresh()->statusPembayaran)->toBe(Transaksi::STATUS_BELUM_LUNAS);
-
-    $this->assertDatabaseHas('transaksi', [
-        'idTransaksi' => $transaksi->idTransaksi,
-        'statusPembayaran' => Transaksi::STATUS_BELUM_LUNAS,
-    ]);
-});
-
-it('menolak perubahan status tanpa alasan dan mempertahankan status sebelumnya', function () {
-    $pegawai = Akun::factory()->pegawai()->create();
-    $transaksi = Transaksi::factory()->create([
-        'statusPembayaran' => Transaksi::STATUS_BELUM_LUNAS,
-        'idAkun' => $pegawai->idAkun,
-    ]);
-
     $response = $this->from(route('payments.index'))
         ->actingAs($pegawai)
         ->patch(route('payments.update', $transaksi), [
-            'statusPembayaran' => Transaksi::STATUS_LUNAS,
-            'reason' => '',
+            'payment_status' => Transaksi::STATUS_BELUM_LUNAS,
         ]);
 
     $response->assertRedirect(route('payments.index'))
-        ->assertSessionHasErrors('reason');
+        ->assertSessionHasErrors('statusPembayaran');
 
-    expect($transaksi->fresh()->statusPembayaran)->toBe(Transaksi::STATUS_BELUM_LUNAS);
-});
-
-it('menolak alasan yang kurang dari lima karakter', function () {
-    $pegawai = Akun::factory()->pegawai()->create();
-    $transaksi = Transaksi::factory()->create(['idAkun' => $pegawai->idAkun]);
-
-    $this->from(route('payments.index'))
-        ->actingAs($pegawai)
-        ->patch(route('payments.update', $transaksi), [
-            'statusPembayaran' => Transaksi::STATUS_LUNAS,
-            'reason' => 'ok',
-        ])
-        ->assertSessionHasErrors([
-            'reason' => 'Alasan perubahan minimal 5 karakter.',
-        ]);
-
-    expect($transaksi->fresh()->statusPembayaran)->toBe(Transaksi::STATUS_BELUM_LUNAS);
-});
-
-it('menolak alasan yang lebih dari 255 karakter', function () {
-    $pegawai = Akun::factory()->pegawai()->create();
-    $transaksi = Transaksi::factory()->create(['idAkun' => $pegawai->idAkun]);
-
-    $this->from(route('payments.index'))
-        ->actingAs($pegawai)
-        ->patch(route('payments.update', $transaksi), [
-            'statusPembayaran' => Transaksi::STATUS_LUNAS,
-            'reason' => str_repeat('a', 256),
-        ])
-        ->assertSessionHasErrors([
-            'reason' => 'Alasan perubahan maksimal 255 karakter.',
-        ]);
-
-    expect($transaksi->fresh()->statusPembayaran)->toBe(Transaksi::STATUS_BELUM_LUNAS);
+    expect($transaksi->fresh()->statusPembayaran)->toBe(Transaksi::STATUS_LUNAS);
 });
 
 it('menolak perubahan ke status yang sama', function () {
     $pegawai = Akun::factory()->pegawai()->create();
     $transaksi = Transaksi::factory()->create([
-        'statusPembayaran' => Transaksi::STATUS_BELUM_LUNAS,
+        'statusPembayaran' => Transaksi::STATUS_LUNAS,
         'idAkun' => $pegawai->idAkun,
     ]);
 
     $response = $this->from(route('payments.index'))
         ->actingAs($pegawai)
         ->patch(route('payments.update', $transaksi), [
-            'statusPembayaran' => Transaksi::STATUS_BELUM_LUNAS,
-            'reason' => 'Tidak ada perubahan status',
+            'statusPembayaran' => Transaksi::STATUS_LUNAS,
         ]);
 
     $response->assertRedirect(route('payments.index'))
         ->assertSessionHasErrors([
-            'statusPembayaran' => 'Status pembayaran sudah Belum Lunas.',
+            'statusPembayaran' => 'Status pembayaran sudah Lunas.',
         ]);
 
-    expect($transaksi->fresh()->statusPembayaran)->toBe(Transaksi::STATUS_BELUM_LUNAS);
+    expect($transaksi->fresh()->statusPembayaran)->toBe(Transaksi::STATUS_LUNAS);
 });
 
 it('menolak status pembayaran yang tidak dikenal', function () {
@@ -173,7 +115,6 @@ it('menolak status pembayaran yang tidak dikenal', function () {
         ->actingAs($pegawai)
         ->patch(route('payments.update', $transaksi), [
             'statusPembayaran' => 'Batal',
-            'reason' => 'Alasan yang cukup panjang',
         ])
         ->assertSessionHasErrors('statusPembayaran');
 
@@ -190,12 +131,12 @@ it('tidak menyimpan status secara parsial saat gangguan', function () {
     $this->mock(PaymentService::class, function ($mock) {
         $mock->shouldReceive('updateStatus')
             ->once()
+            ->with(Mockery::type(Transaksi::class), Mockery::type('string'))
             ->andThrow(new RuntimeException('database tidak tersedia'));
     });
 
     $response = $this->actingAs($pegawai)->patch(route('payments.update', $transaksi), [
         'statusPembayaran' => Transaksi::STATUS_LUNAS,
-        'reason' => 'Pembayaran tunai sudah diterima',
     ]);
 
     $response->assertRedirect(route('payments.index'))
@@ -211,7 +152,6 @@ it('menampilkan 404 saat transaksi yang diubah tidak ditemukan', function () {
 
     $this->actingAs($pegawai)->patch(route('payments.update', 99999), [
         'statusPembayaran' => Transaksi::STATUS_LUNAS,
-        'reason' => 'Pembayaran tunai sudah diterima',
     ])->assertNotFound();
 });
 
@@ -223,7 +163,6 @@ it('menolak perubahan status pembayaran oleh owner', function () {
 
     $this->actingAs($owner)->patch(route('payments.update', $transaksi), [
         'statusPembayaran' => Transaksi::STATUS_LUNAS,
-        'reason' => 'Pembayaran tunai sudah diterima',
     ])->assertForbidden();
 
     expect($transaksi->fresh()->statusPembayaran)->toBe(Transaksi::STATUS_BELUM_LUNAS);
@@ -234,7 +173,6 @@ it('menolak perubahan status pembayaran tanpa login', function () {
 
     $this->patch(route('payments.update', $transaksi), [
         'statusPembayaran' => Transaksi::STATUS_LUNAS,
-        'reason' => 'Pembayaran tunai sudah diterima',
     ])->assertRedirect(route('login'));
 });
 
@@ -251,7 +189,6 @@ it('mencerminkan status terbaru pada riwayat dan rekapitulasi', function () {
 
     $this->actingAs($pegawai)->patch(route('payments.update', $transaksi), [
         'statusPembayaran' => Transaksi::STATUS_LUNAS,
-        'reason' => 'Pembayaran QR terkonfirmasi',
     ])->assertStatus(303);
 
     $this->actingAs($pegawai)

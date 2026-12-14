@@ -23,12 +23,12 @@ it('menampilkan riwayat transaksi untuk owner dan pegawai', function (string $ro
         ->get(route('transactions.index'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('Transactions')
-            ->has('transactions.data', 1)
-            ->where('transactions.data.0.code', 'TRX001')
-            ->where('transactions.data.0.table_number', 8)
-            ->where('transactions.data.0.total_amount', '40000.00')
-            ->where('transactions.data.0.items.0.menu_name', 'Nasi Goreng')
+            ->component('HalamanRiwayatTransaksi')
+            ->has('transactions', 1)
+            ->where('transactions.0.code', 'TRX001')
+            ->where('transactions.0.table_number', 8)
+            ->where('transactions.0.total_amount', '40000.00')
+            ->where('transactions.0.items.0.menu_name', 'Nasi Goreng')
             ->where('selected', null)
         );
 })->with(['owner', 'pegawai']);
@@ -48,7 +48,7 @@ it('menampilkan detail transaksi saat dipilih', function (string $role) {
         ->get(route('transactions.show', $transaksi))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('Transactions')
+            ->component('HalamanRiwayatTransaksi')
             ->where('selected.id', 'TRX002')
             ->where('selected.code', 'TRX002')
             ->where('selected.payment_status', Transaksi::STATUS_BELUM_LUNAS)
@@ -65,39 +65,8 @@ it('menampilkan empty state bila belum ada riwayat transaksi', function () {
         ->get(route('transactions.index'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('Transactions')
-            ->has('transactions.data', 0)
-            ->where('transactions.total', 0)
-        );
-});
-
-it('memfilter riwayat berdasarkan tanggal', function () {
-    $pegawai = Akun::factory()->pegawai()->create();
-    $today = now('Asia/Jakarta')->toDateString();
-    $yesterday = now('Asia/Jakarta')->subDay()->toDateString();
-
-    Transaksi::factory()->create(['idTransaksi' => 'TRXHARIINI', 'tanggal' => $today]);
-    Transaksi::factory()->create(['idTransaksi' => 'TRXKEMARIN', 'tanggal' => $yesterday]);
-
-    $this->actingAs($pegawai)
-        ->get(route('transactions.index', ['date' => $today]))
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('filterDate', $today)
-            ->has('transactions.data', 1)
-            ->where('transactions.data.0.code', 'TRXHARIINI')
-        );
-});
-
-it('mengabaikan filter tanggal yang tidak valid', function () {
-    $pegawai = Akun::factory()->pegawai()->create();
-    Transaksi::factory()->create(['tanggal' => now('Asia/Jakarta')]);
-
-    $this->actingAs($pegawai)
-        ->get(route('transactions.index', ['date' => 'bukan-tanggal']))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('filterDate', null)
-            ->has('transactions.data', 1)
+            ->component('HalamanRiwayatTransaksi')
+            ->has('transactions', 0)
         );
 });
 
@@ -112,23 +81,8 @@ it('mengurutkan riwayat dari tanggal terbaru', function () {
     $this->actingAs($pegawai)
         ->get(route('transactions.index'))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('transactions.data.0.code', 'TRXBARU')
-            ->where('transactions.data.1.code', 'TRXLAMA')
-        );
-});
-
-it('membatasi riwayat menjadi dua puluh baris per halaman', function () {
-    $pegawai = Akun::factory()->pegawai()->create();
-    Transaksi::factory()->count(21)->create([
-        'tanggal' => now('Asia/Jakarta'),
-    ]);
-
-    $this->actingAs($pegawai)
-        ->get(route('transactions.index'))
-        ->assertInertia(fn (Assert $page) => $page
-            ->has('transactions.data', 20)
-            ->where('transactions.total', 21)
-            ->where('transactions.last_page', 2)
+            ->where('transactions.0.code', 'TRXBARU')
+            ->where('transactions.1.code', 'TRXLAMA')
         );
 });
 
@@ -143,7 +97,7 @@ it('memakai status pembayaran terbaru pada riwayat', function () {
     $this->actingAs($pegawai)
         ->get(route('transactions.index'))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('transactions.data.0.payment_status', Transaksi::STATUS_LUNAS)
+            ->where('transactions.0.payment_status', Transaksi::STATUS_LUNAS)
         );
 
     $this->actingAs($pegawai)
@@ -201,7 +155,7 @@ it('menampilkan pesan saat riwayat gagal diambil', function () {
             ->get(route('transactions.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('Transactions')
+                ->component('HalamanRiwayatTransaksi')
                 ->where('transactions', null)
                 ->where('loadError', 'Riwayat transaksi tidak dapat ditampilkan untuk sementara waktu…')
             );

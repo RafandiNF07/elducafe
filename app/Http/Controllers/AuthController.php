@@ -18,20 +18,13 @@ class AuthController extends Controller
     /**
      * Show the login page.
      */
-    public function create(Request $request): Response
+    public function create(): Response
     {
-        $requestedRole = $request->query('role');
-        $role = in_array($requestedRole, ['owner', 'pegawai'], true)
-            ? $requestedRole
-            : 'pegawai';
-
-        return Inertia::render('Login', [
-            'role' => $role,
-        ]);
+        return Inertia::render('HalamanLogin');
     }
 
     /**
-     * Authenticate a user and send them to the first page for their role.
+     * Authenticate a user and send them to Halaman Utama.
      */
     public function store(LoginRequest $request): RedirectResponse
     {
@@ -48,22 +41,19 @@ class AuthController extends Controller
             }
 
             $akun = Akun::periksaKecocokanAkun($username, $request->string('password')->toString());
-            $peran = $request->peranForRole($request->string('role')->toString());
 
-            if ($akun === null || $akun->peran !== $peran) {
+            if ($akun === null) {
                 RateLimiter::hit($rateLimitKey, 60);
 
                 return $this->loginError($request, 'Username atau password salah.');
             }
 
-            Auth::login($akun, $request->boolean('remember'));
+            Auth::login($akun);
             $request->session()->regenerate();
             RateLimiter::clear($rateLimitKey);
 
-            $destination = $akun->isOwner() ? 'reports.daily' : 'orders.index';
-
             return redirect()
-                ->route($destination, status: 303)
+                ->route('halaman-utama', status: 303)
                 ->with('success', "Selamat datang, {$akun->username}.");
         } catch (Throwable $exception) {
             report($exception);
@@ -80,9 +70,7 @@ class AuthController extends Controller
      */
     public function destroy(Request $request): RedirectResponse
     {
-        Auth::logout();
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
+        Akun::akhiriSesi((int) $request->user()->getKey());
 
         return redirect()
             ->route('login')

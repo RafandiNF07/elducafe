@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Transaksi;
-use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -12,7 +11,7 @@ use Throwable;
 class TransactionController extends Controller
 {
     /**
-     * Display the transaction history.
+     * Display the transaction history (seluruh transaksi tersimpan).
      */
     public function index(Request $request): Response
     {
@@ -35,52 +34,23 @@ class TransactionController extends Controller
      */
     private function renderHistory(Request $request, ?Transaksi $selected = null): Response
     {
-        $filterDate = $this->filterDate($request);
-
         try {
-            $transactions = Transaksi::query()
-                ->with(['detailTransaksi.menu', 'akun'])
-                ->when($filterDate !== null, fn ($query) => $query->onDate($filterDate))
-                ->orderByDesc('tanggal')
-                ->paginate(20)
-                ->withQueryString()
-                ->through(fn (Transaksi $transaksi) => $this->transactionProps($transaksi));
+            $transactions = Transaksi::ambilSemuaTransaksi()
+                ->map(fn (Transaksi $transaksi) => $this->transactionProps($transaksi));
         } catch (Throwable $exception) {
             report($exception);
 
-            return Inertia::render('Transactions', [
+            return Inertia::render('HalamanRiwayatTransaksi', [
                 'transactions' => null,
-                'filterDate' => $filterDate,
                 'selected' => $selected !== null ? $this->transactionProps($selected) : null,
                 'loadError' => 'Riwayat transaksi tidak dapat ditampilkan untuk sementara waktu…',
             ]);
         }
 
-        return Inertia::render('Transactions', [
+        return Inertia::render('HalamanRiwayatTransaksi', [
             'transactions' => $transactions,
-            'filterDate' => $filterDate,
             'selected' => $selected !== null ? $this->transactionProps($selected) : null,
         ]);
-    }
-
-    /**
-     * Return a valid Y-m-d filter date or null when the query value is absent/invalid.
-     */
-    private function filterDate(Request $request): ?string
-    {
-        $raw = $request->query('date');
-
-        if (! is_string($raw) || $raw === '') {
-            return null;
-        }
-
-        try {
-            $parsed = Carbon::createFromFormat('Y-m-d', $raw);
-        } catch (Throwable) {
-            return null;
-        }
-
-        return $parsed->format('Y-m-d') === $raw ? $raw : null;
     }
 
     /**

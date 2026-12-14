@@ -18,10 +18,6 @@ class UpdatePaymentRequest extends FormRequest
         if (! $this->filled('statusPembayaran') && $this->filled('payment_status')) {
             $this->merge(['statusPembayaran' => $this->payment_status]);
         }
-
-        if (is_string($this->reason)) {
-            $this->merge(['reason' => trim($this->reason)]);
-        }
     }
 
     public function rules(): array
@@ -29,10 +25,9 @@ class UpdatePaymentRequest extends FormRequest
         return [
             'statusPembayaran' => [
                 'required',
-                Rule::in([Transaksi::STATUS_BELUM_LUNAS, Transaksi::STATUS_LUNAS]),
+                Rule::in([Transaksi::STATUS_LUNAS]),
             ],
             'payment_status' => ['nullable'],
-            'reason' => ['required', 'string', 'min:5', 'max:255'],
         ];
     }
 
@@ -40,13 +35,9 @@ class UpdatePaymentRequest extends FormRequest
     {
         return [
             'statusPembayaran.required' => 'Status pembayaran wajib dipilih.',
-            'statusPembayaran.in' => "Status pembayaran hanya boleh 'Belum Lunas' atau 'Lunas'.",
+            'statusPembayaran.in' => "Status pembayaran hanya dapat diubah menjadi 'Lunas'.",
             'payment_status.required' => 'Status pembayaran wajib dipilih.',
-            'payment_status.in' => "Status pembayaran hanya boleh 'Belum Lunas' atau 'Lunas'.",
-            'reason.required' => 'Alasan perubahan wajib diisi.',
-            'reason.string' => 'Alasan perubahan harus berupa teks.',
-            'reason.min' => 'Alasan perubahan minimal 5 karakter.',
-            'reason.max' => 'Alasan perubahan maksimal 255 karakter.',
+            'payment_status.in' => "Status pembayaran hanya dapat diubah menjadi 'Lunas'.",
         ];
     }
 }

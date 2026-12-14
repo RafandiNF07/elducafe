@@ -2,9 +2,7 @@
 
 namespace App\Http\Requests;
 
-use App\Models\Akun;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class LoginRequest extends FormRequest
 {
@@ -16,10 +14,8 @@ class LoginRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'role' => ['required', Rule::in(['owner', 'pegawai'])],
             'username' => ['required', 'string', 'max:50'],
             'password' => ['required', 'string'],
-            'remember' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -41,19 +37,9 @@ class LoginRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'role.required' => 'Pilih role terlebih dahulu.',
-            'role.in' => 'Role tidak valid.',
             'username.required' => 'Username wajib diisi.',
             'username.max' => 'Username maksimal 50 karakter.',
             'password.required' => 'Password wajib diisi.',
         ];
-    }
-
-    /**
-     * Peran database yang sesuai dengan pilihan tab role pada UI.
-     */
-    public function peranForRole(string $role): string
-    {
-        return $role === 'owner' ? Akun::PERAN_OWNER : Akun::PERAN_PEGAWAI;
     }
 }

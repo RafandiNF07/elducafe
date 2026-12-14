@@ -31,7 +31,7 @@ class OrderController extends Controller
             ->get()
             ->map(fn (Transaksi $transaksi) => $this->transactionProps($transaksi));
 
-        return Inertia::render('Orders', [
+        return Inertia::render('HalamanPemesanan', [
             'menus' => $menus,
             'transactions' => $transactions,
         ]);
@@ -40,7 +40,6 @@ class OrderController extends Controller
     public function store(StoreOrderRequest $request): RedirectResponse
     {
         $data = $request->validated();
-        $payNow = (bool) ($data['pay_now'] ?? false);
 
         $items = collect($data['items'])->map(fn (array $item): array => [
             'menu_id' => (int) ($item['idMenu'] ?? $item['menu_id']),
@@ -52,7 +51,6 @@ class OrderController extends Controller
                 tableNumber: (int) $data['noMeja'],
                 items: $items,
                 createdBy: (int) $request->user()->getKey(),
-                payNow: $payNow,
             );
         } catch (ValidationException $exception) {
             throw $exception;
@@ -67,9 +65,7 @@ class OrderController extends Controller
 
         return redirect()
             ->route('orders.index', status: 303)
-            ->with('success', $payNow
-                ? 'Pesanan berhasil disimpan dan ditandai Lunas.'
-                : 'Pesanan berhasil disimpan.');
+            ->with('success', 'Pesanan berhasil disimpan.');
     }
 
     public function updateTable(Transaksi $transaksi, UpdateTableRequest $request): RedirectResponse

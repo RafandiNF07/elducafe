@@ -51,7 +51,6 @@ class StoreOrderRequest extends FormRequest
             'items.*.menu_id' => ['nullable', 'integer'],
             'items.*.jumlah' => ['required', 'integer', 'min:1'],
             'items.*.quantity' => ['nullable', 'integer', 'min:1'],
-            'pay_now' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -79,7 +78,6 @@ class StoreOrderRequest extends FormRequest
             'items.*.quantity.required' => 'Jumlah wajib diisi.',
             'items.*.quantity.integer' => 'Jumlah harus berupa bilangan bulat.',
             'items.*.quantity.min' => 'Jumlah harus lebih dari nol.',
-            'pay_now.boolean' => 'Pilihan pembayaran tidak valid.',
         ];
     }
 }

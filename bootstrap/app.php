@@ -21,11 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => EnsureUserHasRole::class,
         ]);
         $middleware->redirectGuestsTo('/login');
-        $middleware->redirectUsersTo(function (Request $request): string {
-            return $request->user()?->isOwner()
-                ? route('reports.daily')
-                : route('orders.index');
-        });
+        $middleware->redirectUsersTo(fn (Request $request): string => route('halaman-utama'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

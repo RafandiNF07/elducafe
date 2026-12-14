@@ -32,13 +32,13 @@ class PaymentController extends Controller
         } catch (Throwable $exception) {
             report($exception);
 
-            return Inertia::render('Payments', [
+            return Inertia::render('HalamanStatusPembayaran', [
                 'transactions' => [],
                 'loadError' => 'Daftar transaksi tidak dapat ditampilkan untuk sementara waktu…',
             ]);
         }
 
-        return Inertia::render('Payments', [
+        return Inertia::render('HalamanStatusPembayaran', [
             'transactions' => $transactions,
         ]);
     }
@@ -55,8 +55,6 @@ class PaymentController extends Controller
             $this->paymentService->updateStatus(
                 transaksi: $transaksi,
                 status: $status,
-                reason: isset($data['reason']) ? (string) $data['reason'] : null,
-                changedBy: (int) $request->user()->getKey(),
             );
         } catch (ValidationException $exception) {
             throw $exception;
@@ -116,7 +114,6 @@ class PaymentController extends Controller
                 'quantity' => $detail->jumlah,
                 'subtotal' => $detail->subtotal,
             ])->all(),
-            'histories' => [],
         ];
     }
 }

@@ -4,8 +4,10 @@ namespace App\Models;
 
 use App\Support\Money;
 use Database\Factories\TransaksiFactory;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -125,17 +127,113 @@ class Transaksi extends Model
     /**
      * Ubah nomor meja tanpa menyentuh item, harga, atau total (class diagram Transaksi).
      */
-    public function ubahNomorMeja(int $noMejaBaru): bool
+    public static function ubahNomorMeja(string $idTransaksi, int $noMejaBaru): bool
     {
-        return $this->update(['noMeja' => $noMejaBaru]);
+        return self::query()
+            ->whereKey($idTransaksi)
+            ->update(['noMeja' => $noMejaBaru]) > 0;
     }
 
     /**
-     * Perbarui status pembayaran transaksi (class diagram Transaksi).
+     * Perbarui status pembayaran transaksi (class diagram & sequence diagram Transaksi).
      */
-    public function perbaruiStatusPembayaran(string $statusBaru): bool
+    public static function perbaruiStatusPembayaran(string $idTransaksi, string $statusBaru): bool
     {
-        return $this->update(['statusPembayaran' => $statusBaru]);
+        return self::query()
+            ->whereKey($idTransaksi)
+            ->update(['statusPembayaran' => $statusBaru]) > 0;
+    }
+
+    /**
+     * perbaruiNomorMeja(idTransaksi, noMejaBaru) : boolean (sequence diagram UC-03).
+     */
+    public static function perbaruiNomorMeja(string $idTransaksi, int $noMejaBaru): bool
+    {
+        return self::query()
+            ->whereKey($idTransaksi)
+            ->update(['noMeja' => $noMejaBaru]) > 0;
+    }
+
+    /**
+     * simpanTransaksi(idAkun, itemPesanan, noMeja, totalHarga) : boolean
+     * (class diagram & sequence diagram Transaksi).
+     *
+     * @param  array<int, DetailTransaksi|array{idMenu: int, hargaSatuan: string, jumlah: int, subtotal: string}>  $itemPesanan
+     */
+    public static function simpanTransaksi(int $idAkun, array $itemPesanan, int $noMeja, string $totalHarga): bool
+    {
+        return DB::transaction(function () use ($idAkun, $itemPesanan, $noMeja, $totalHarga): bool {
+            $transaksi = self::create([
+                'idAkun' => $idAkun,
+                'tanggal' => now('Asia/Jakarta'),
+                'noMeja' => $noMeja,
+                'totalHarga' => Money::fromCents(Money::toCents($totalHarga)),
+                'statusPembayaran' => self::STATUS_BELUM_LUNAS,
+            ]);
+
+            foreach ($itemPesanan as $item) {
+                $detail = $item instanceof DetailTransaksi
+                    ? $item
+                    : new DetailTransaksi($item);
+
+                DetailTransaksi::simpanDetail(
+                    idTransaksi: $transaksi->idTransaksi,
+                    idMenu: (int) $detail->idMenu,
+                    hargaSatuan: (string) $detail->hargaSatuan,
+                    jumlah: (int) $detail->jumlah,
+                    subtotal: (string) $detail->subtotal,
+                );
+            }
+
+            return $transaksi->exists;
+        });
+    }
+
+    /**
+     * ambilSemuaTransaksi() : List<Transaksi> (class diagram & sequence diagram).
+     *
+     * @return Collection<int, self>
+     */
+    public static function ambilSemuaTransaksi(): Collection
+    {
+        return self::query()
+            ->with(['detailTransaksi.menu', 'akun'])
+            ->latest('tanggal')
+            ->get();
+    }
+
+    /**
+     * ambilDetailTransaksi(idTransaksi) : Transaksi (class diagram & sequence diagram).
+     */
+    public static function ambilDetailTransaksi(string $idTransaksi): self
+    {
+        return self::query()
+            ->with(['detailTransaksi.menu', 'akun'])
+            ->findOrFail($idTransaksi);
+    }
+
+    /**
+     * cariTransaksi(idTransaksi) : Transaksi (class diagram & sequence diagram).
+     */
+    public static function cariTransaksi(string $idTransaksi): ?self
+    {
+        return self::query()->find($idTransaksi);
+    }
+
+    /**
+     * ambilTransaksiByTanggal(tanggal) : List<Transaksi> (sequence diagram UC-06).
+     *
+     * @return Collection<int, self>
+     */
+    public static function ambilTransaksiByTanggal(DateTimeInterface|string $tanggal): Collection
+    {
+        $date = $tanggal instanceof DateTimeInterface
+            ? $tanggal->format('Y-m-d')
+            : $tanggal;
+
+        return self::query()
+            ->whereDate('tanggal', $date)
+            ->get();
     }
 
     /**

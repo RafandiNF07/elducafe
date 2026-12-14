@@ -30,7 +30,7 @@ it('menghitung total nilai, lunas, dan belum lunas untuk hari ini', function () 
         ->get(route('reports.daily'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('ReportsDaily')
+            ->component('HalamanRekapPendapatan')
             ->where('summary.date', $today->toDateString())
             ->where('summary.total_amount', '95000.00')
             ->where('summary.paid_amount', '70000.00')
@@ -158,7 +158,7 @@ it('menampilkan pesan saat rekapitulasi gagal dihitung', function () {
         ->get(route('reports.daily'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('ReportsDaily')
+            ->component('HalamanRekapPendapatan')
             ->where('summary', null)
             ->where('loadError', 'Rekapitulasi tidak dapat ditampilkan untuk sementara waktu…')
         );

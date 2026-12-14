@@ -7,12 +7,14 @@ Sistem informasi manajemen operasional dan pemesanan untuk EL DU Cafe.
 Dokumen internal tersedia di folder `dokumen lama/` pada mesin pengembang dan
 **tidak disertakan di repositori ini**:
 
-- `dokumen lama/KEPUTUSAN_TEKNIS.md` — indeks keputusan teknis lama vs baru
-- `dokumen lama/01-instruksi-proyek/README-instruksi-proyek.md` — instruksi proyek
-- `dokumen lama/01-instruksi-proyek/COMPACTION.md` — requirement dan aturan bisnis lama
-- `dokumen lama/03-class-diagram-database/` — class diagram & struktur database (acuan kode saat ini)
+- `dokumen lama/KEPUTUSAN_TEKNIS.md` — indeks keputusan teknis
+- `dokumen lama/02-use-case/` — use case diagram/specification/scenario
+- `dokumen lama/03-class-diagram-database/` — class diagram & struktur database
+- `dokumen lama/04-sequence-diagram/` — sequence diagram
 
-Rencana implementasi per fase: `dokumen lama/06-kontrak-dan-rencana/PLAN.md`.
+Acuan kode saat ini: **dokumen A** (`TEAM 3 STRUCTURE DATABASE.pdf`,
+`TEAM 3 CLASS DIAGRAM ELDU SAJI.pdf`, `TEAM 3 SPECIFICATION ELDU SAJI.pdf`,
+`TEAM 3 SCENARIO ELDU SAJI.pdf`, `TEAM 3 SEQUENCE DIAGRAM ELDU SAJI.pdf`).
 
 ## Stack
 

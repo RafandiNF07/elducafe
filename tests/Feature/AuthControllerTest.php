@@ -4,21 +4,16 @@ use App\Models\Akun;
 use Illuminate\Support\Facades\RateLimiter;
 use Inertia\Testing\AssertableInertia as Assert;
 
-it('merender halaman login dengan role pegawai sebagai default', function () {
+it('merender halaman login tanpa prop role', function () {
     $this->get(route('login'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('Login')
-            ->where('role', 'pegawai')
-            ->where('auth.user', null));
+            ->component('HalamanLogin')
+            ->where('auth.user', null)
+            ->missing('role'));
 });
 
-it('memilih role owner dari query login', function () {
-    $this->get(route('login', ['role' => 'owner']))
-        ->assertInertia(fn (Assert $page) => $page->where('role', 'owner'));
-});
-
-it('mengarahkan owner ke rekapitulasi setelah login berhasil', function () {
+it('mengarahkan owner ke halaman utama setelah login berhasil', function () {
     $akun = Akun::factory()->owner()->create([
         'username' => 'owner',
         'password' => 'password-rahasia',
@@ -26,30 +21,28 @@ it('mengarahkan owner ke rekapitulasi setelah login berhasil', function () {
     $previousSessionId = $this->app['session']->getId();
 
     $response = $this->post(route('login.attempt'), [
-        'role' => 'owner',
         'username' => ' owner ',
         'password' => 'password-rahasia',
     ]);
 
-    $response->assertStatus(303)->assertRedirectToRoute('reports.daily');
+    $response->assertStatus(303)->assertRedirectToRoute('halaman-utama');
     $response->assertSessionHas('success', "Selamat datang, {$akun->username}.");
     $this->assertAuthenticatedAs($akun);
     expect($this->app['session']->getId())->not->toBe($previousSessionId);
 });
 
-it('mengarahkan pegawai ke pemesanan setelah login berhasil', function () {
+it('mengarahkan pegawai ke halaman utama setelah login berhasil', function () {
     $akun = Akun::factory()->pegawai()->create([
         'username' => 'pegawai',
         'password' => 'password-rahasia',
     ]);
 
     $response = $this->post(route('login.attempt'), [
-        'role' => 'pegawai',
         'username' => 'pegawai',
         'password' => 'password-rahasia',
     ]);
 
-    $response->assertStatus(303)->assertRedirectToRoute('orders.index');
+    $response->assertStatus(303)->assertRedirectToRoute('halaman-utama');
     $response->assertSessionHas('success', 'Selamat datang, pegawai.');
     $this->assertAuthenticatedAs($akun);
     expect($this->app['auth']->id())->toBe($akun->idAkun);
@@ -60,30 +53,19 @@ it('menolak login dengan field wajib yang kosong', function () {
 
     $response->assertRedirect(route('login'))
         ->assertSessionHasErrors([
-            'role' => 'Pilih role terlebih dahulu.',
             'username' => 'Username wajib diisi.',
             'password' => 'Password wajib diisi.',
         ]);
     $this->assertGuest();
 });
 
-it('menolak role yang tidak valid', function () {
-    $response = $this->from(route('login'))->post(route('login.attempt'), [
-        'role' => 'admin',
-        'username' => 'owner',
-        'password' => 'password',
-    ]);
-
-    $response->assertRedirect(route('login'))
-        ->assertSessionHasErrors(['role' => 'Role tidak valid.']);
-});
-
-it('menampilkan pesan umum saat kredensial atau role salah', function (array $payload) {
+it('menampilkan pesan umum saat kredensial salah', function (array $payload) {
     Akun::factory()->owner()->create([
         'username' => 'owner',
         'password' => 'password-rahasia',
     ]);
     RateLimiter::clear('login:127.0.0.1|owner');
+    RateLimiter::clear('login:127.0.0.1|bukan-akun');
 
     $response = $this->from(route('login'))->post(route('login.attempt'), $payload);
 
@@ -92,13 +74,11 @@ it('menampilkan pesan umum saat kredensial atau role salah', function (array $pa
     $this->assertGuest();
 })->with([
     'password salah' => [[
-        'role' => 'owner',
         'username' => 'owner',
         'password' => 'password-salah',
     ]],
-    'tab role salah' => [[
-        'role' => 'pegawai',
-        'username' => 'owner',
+    'username tidak terdaftar' => [[
+        'username' => 'bukan-akun',
         'password' => 'password-rahasia',
     ]],
 ]);
@@ -112,14 +92,12 @@ it('menolak login setelah lima percobaan dalam satu menit', function () {
 
     foreach (range(1, 5) as $_attempt) {
         $this->post(route('login.attempt'), [
-            'role' => 'owner',
             'username' => 'owner',
             'password' => 'password-salah',
         ]);
     }
 
     $response = $this->from(route('login'))->post(route('login.attempt'), [
-        'role' => 'owner',
         'username' => 'owner',
         'password' => 'password-rahasia',
     ]);
@@ -140,7 +118,6 @@ it('menampilkan pesan gangguan saat penyimpanan login gagal', function () {
     RateLimiter::shouldReceive('tooManyAttempts')->once()->andThrow(new RuntimeException('cache down'));
 
     $response = $this->from(route('login'))->post(route('login.attempt'), [
-        'role' => 'owner',
         'username' => 'owner',
         'password' => 'password-rahasia',
     ]);
@@ -151,21 +128,33 @@ it('menampilkan pesan gangguan saat penyimpanan login gagal', function () {
         ]);
 });
 
-it('mengarahkan pengguna login yang membuka login ke halaman role-nya', function () {
+it('mengarahkan pengguna login yang membuka login ke halaman utama', function () {
     $owner = Akun::factory()->owner()->create();
     $pegawai = Akun::factory()->pegawai()->create();
 
-    $this->actingAs($owner)->get(route('login'))->assertRedirect(route('reports.daily'));
-    $this->actingAs($pegawai)->get(route('login'))->assertRedirect(route('orders.index'));
+    $this->actingAs($owner)->get(route('login'))->assertRedirect(route('halaman-utama'));
+    $this->actingAs($pegawai)->get(route('login'))->assertRedirect(route('halaman-utama'));
 });
+
+it('menampilkan halaman utama untuk owner dan pegawai', function (string $role) {
+    $akun = Akun::factory()->{$role}()->create();
+
+    $this->actingAs($akun)
+        ->get(route('halaman-utama'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('HalamanUtama'));
+})->with(['owner', 'pegawai']);
 
 it('mengharuskan login untuk halaman yang dilindungi', function (string $routeName) {
     $this->get(route($routeName))
         ->assertRedirect(route('login'));
 })->with([
+    'halaman utama' => 'halaman-utama',
     'menu' => 'menus.index',
     'pemesanan' => 'orders.index',
+    'pembayaran' => 'payments.index',
     'rekapitulasi' => 'reports.daily',
+    'riwayat' => 'transactions.index',
 ]);
 
 it('memberi status forbidden saat role mengakses halaman lintas role', function (string $peran, string $routeName) {
@@ -174,6 +163,7 @@ it('memberi status forbidden saat role mengakses halaman lintas role', function 
     $this->actingAs($akun)->get(route($routeName))->assertForbidden();
 })->with([
     'owner membuka pesanan' => [Akun::PERAN_OWNER, 'orders.index'],
+    'owner membuka pembayaran' => [Akun::PERAN_OWNER, 'payments.index'],
     'pegawai membuka menu' => [Akun::PERAN_PEGAWAI, 'menus.index'],
     'pegawai membuka rekapitulasi' => [Akun::PERAN_PEGAWAI, 'reports.daily'],
 ]);
@@ -187,9 +177,10 @@ it('mengizinkan akses halaman sesuai role', function (string $peran, string $rol
             ->component($component)
             ->where('auth.user.role', $role));
 })->with([
-    'owner membuka menu' => [Akun::PERAN_OWNER, 'owner', 'menus.index', 'Menus'],
-    'owner membuka rekapitulasi' => [Akun::PERAN_OWNER, 'owner', 'reports.daily', 'ReportsDaily'],
-    'pegawai membuka pesanan' => [Akun::PERAN_PEGAWAI, 'pegawai', 'orders.index', 'Orders'],
+    'owner membuka menu' => [Akun::PERAN_OWNER, 'owner', 'menus.index', 'HalamanKelolaMenu'],
+    'owner membuka rekapitulasi' => [Akun::PERAN_OWNER, 'owner', 'reports.daily', 'HalamanRekapPendapatan'],
+    'pegawai membuka pesanan' => [Akun::PERAN_PEGAWAI, 'pegawai', 'orders.index', 'HalamanPemesanan'],
+    'pegawai membuka pembayaran' => [Akun::PERAN_PEGAWAI, 'pegawai', 'payments.index', 'HalamanStatusPembayaran'],
 ]);
 
 it('menghapus autentikasi dan sesi saat logout', function () {

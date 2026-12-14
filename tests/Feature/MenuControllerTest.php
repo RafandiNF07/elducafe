@@ -12,7 +12,7 @@ it('menampilkan halaman menu dengan daftar menu untuk owner', function () {
         ->get(route('menus.index'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->component('Menus')
+            ->component('HalamanKelolaMenu')
             ->where('auth.user.role', 'owner')
             ->has('menus', 3)
         );
@@ -34,7 +34,7 @@ it('menampilkan halaman edit dengan data menu untuk owner', function () {
         ->get(route('menus.edit', $menu))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->component('Menus')
+            ->component('HalamanKelolaMenu')
             ->where('editing.id', $menu->idMenu)
             ->where('editing.name', $menu->nama)
             ->where('editing.price', $menu->harga)

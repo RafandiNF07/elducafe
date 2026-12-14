@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Money;
 use Database\Factories\MenuFactory;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -94,5 +95,59 @@ class Menu extends Model
             ->orderBy('kategori')
             ->orderBy('nama')
             ->get();
+    }
+
+    /**
+     * tambahMenu(nama, harga, kategori) : boolean (class diagram Menu).
+     */
+    public static function tambahMenu(string $nama, string $harga, string $kategori): bool
+    {
+        return (bool) self::create([
+            'nama' => trim($nama),
+            'harga' => Money::fromCents(Money::toCents($harga)),
+            'kategori' => $kategori,
+        ])->exists;
+    }
+
+    /**
+     * ubahMenu(idMenu, nama, harga, kategori) : boolean (class diagram Menu).
+     */
+    public static function ubahMenu(int $idMenu, string $nama, string $harga, string $kategori): bool
+    {
+        return self::query()->findOrFail($idMenu)->update([
+            'nama' => trim($nama),
+            'harga' => Money::fromCents(Money::toCents($harga)),
+            'kategori' => $kategori,
+        ]);
+    }
+
+    /**
+     * hapusMenu(idMenu) : boolean (class diagram Menu, soft delete).
+     */
+    public static function hapusMenu(int $idMenu): bool
+    {
+        $menu = self::query()->findOrFail($idMenu);
+
+        if ($menu->isUsedInTransactions()) {
+            return false;
+        }
+
+        return (bool) $menu->delete();
+    }
+
+    /**
+     * simpanMenu(nama, harga, kategori) : boolean (sequence diagram UC-02).
+     */
+    public static function simpanMenu(string $nama, string $harga, string $kategori): bool
+    {
+        return self::tambahMenu($nama, $harga, $kategori);
+    }
+
+    /**
+     * perbaruiMenu(idMenu, nama, harga, kategori) : boolean (sequence diagram UC-02).
+     */
+    public static function perbaruiMenu(int $idMenu, string $nama, string $harga, string $kategori): bool
+    {
+        return self::ubahMenu($idMenu, $nama, $harga, $kategori);
     }
 }

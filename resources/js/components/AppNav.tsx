@@ -3,11 +3,13 @@ import type { AuthUser } from '../types';
 
 const linksByRole: Record<AuthUser['role'], Array<{ href: string; label: string }>> = {
     owner: [
+        { href: '/beranda', label: 'Beranda' },
         { href: '/reports/daily', label: 'Rekapitulasi' },
         { href: '/menus', label: 'Kelola Menu' },
         { href: '/transactions', label: 'Riwayat' },
     ],
     pegawai: [
+        { href: '/beranda', label: 'Beranda' },
         { href: '/orders', label: 'Pemesanan' },
         { href: '/payments', label: 'Pembayaran' },
         { href: '/transactions', label: 'Riwayat' },

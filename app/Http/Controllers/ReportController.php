@@ -23,13 +23,13 @@ class ReportController extends Controller
         } catch (Throwable $exception) {
             report($exception);
 
-            return Inertia::render('ReportsDaily', [
+            return Inertia::render('HalamanRekapPendapatan', [
                 'summary' => null,
                 'loadError' => 'Rekapitulasi tidak dapat ditampilkan untuk sementara waktu…',
             ]);
         }
 
-        return Inertia::render('ReportsDaily', [
+        return Inertia::render('HalamanRekapPendapatan', [
             'summary' => $summary,
         ]);
     }

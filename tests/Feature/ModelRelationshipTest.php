@@ -78,7 +78,7 @@ it('menyimpan status pembayaran terbaru pada transaksi', function () {
         'statusPembayaran' => Transaksi::STATUS_BELUM_LUNAS,
     ]);
 
-    $transaksi->perbaruiStatusPembayaran(Transaksi::STATUS_LUNAS);
+    Transaksi::perbaruiStatusPembayaran($transaksi->idTransaksi, Transaksi::STATUS_LUNAS);
 
     expect($transaksi->fresh()->statusPembayaran)->toBe(Transaksi::STATUS_LUNAS);
 });

@@ -41,7 +41,6 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
     const [cart, setCart] = useState<CartEntry[]>([]);
     const [tableNumber, setTableNumber] = useState('');
     const [submitting, setSubmitting] = useState(false);
-    const [confirmingPayNow, setConfirmingPayNow] = useState(false);
     const [updatingTableId, setUpdatingTableId] = useState<string | null>(null);
     const [newTableNumber, setNewTableNumber] = useState('');
     const [search, setSearch] = useState('');
@@ -97,7 +96,7 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
         errors.items ??
         Object.entries(errors).find(([key]) => key.startsWith('items.'))?.[1];
 
-    const submitOrder = (payNow = false) => {
+    const submitOrder = () => {
         if (submitting || cart.length === 0) {
             return;
         }
@@ -115,14 +114,12 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
                     jumlah: entry.quantity,
                     quantity: entry.quantity,
                 })),
-                pay_now: payNow,
             },
             {
                 preserveScroll: true,
                 preserveState: true,
                 onSuccess: () => {
                     setCart([]);
-                    setConfirmingPayNow(false);
                 },
                 onFinish: () => {
                     setSubmitting(false);
@@ -428,16 +425,8 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
                             <div className="order-actions">
                                 <button
                                     type="button"
-                                    className="btn-save-order"
-                                    onClick={() => setConfirmingPayNow(true)}
-                                    disabled={cart.length === 0 || submitting}
-                                >
-                                    Simpan &amp; Lunas
-                                </button>
-                                <button
-                                    type="button"
                                     className="btn-secondary-order"
-                                    onClick={() => submitOrder(false)}
+                                    onClick={() => submitOrder()}
                                     disabled={cart.length === 0 || submitting}
                                 >
                                     {submitting ? 'Menyimpan…' : 'Simpan Pesanan'}
@@ -577,46 +566,6 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
                         )}
                     </section>
                 </AppShell>
-            )}
-
-            {confirmingPayNow && (
-                <div
-                    className="modal-overlay"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="pay-now-title"
-                >
-                    <div className="modal">
-                        <h3 id="pay-now-title">Pembayaran sudah diterima?</h3>
-                        <p style={{ fontSize: 14, color: 'var(--gray-600)', marginBottom: 12 }}>
-                            Pesanan <strong>{cart.length} menu</strong> untuk meja{' '}
-                            <strong>{tableNumber || '—'}</strong> akan disimpan dan langsung
-                            ditandai <strong>Lunas</strong>.
-                        </p>
-                        <p style={{ fontSize: 18, fontWeight: 800, marginBottom: 12 }}>
-                            Total {formatRupiah(fromCents(total))}
-                        </p>
-                        {orderError && <p className="field-error">{orderError}</p>}
-                        <div className="modal-actions">
-                            <button
-                                type="button"
-                                className="btn-cancel"
-                                onClick={() => setConfirmingPayNow(false)}
-                                disabled={submitting}
-                            >
-                                Batal
-                            </button>
-                            <button
-                                type="button"
-                                className="btn-save"
-                                onClick={() => submitOrder(true)}
-                                disabled={submitting || cart.length === 0}
-                            >
-                                {submitting ? 'Menyimpan…' : 'Konfirmasi & Simpan'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
             )}
 
             <FlashToast success={flash.success} error={flash.error} />

@@ -1,21 +1,14 @@
 import { Head, useForm } from '@inertiajs/react';
 import { ArrowRight, Eye, EyeOff, Lock, User } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { LoginForm, LoginProps, Role } from '../types';
+import type { LoginForm, LoginProps } from '../types';
 
-const roleLabels: Record<Role, string> = {
-    pegawai: 'Pegawai',
-    owner: 'Owner',
-};
-
-export default function Login({ role = 'pegawai', errors, flash }: LoginProps) {
+export default function HalamanLogin({ errors, flash }: LoginProps) {
     const usernameRef = useRef<HTMLInputElement>(null);
     const [showPassword, setShowPassword] = useState(false);
     const form = useForm<LoginForm>({
-        role,
         username: '',
         password: '',
-        remember: false,
     });
 
     useEffect(() => {
@@ -27,7 +20,7 @@ export default function Login({ role = 'pegawai', errors, flash }: LoginProps) {
         form.post('/login');
     };
 
-    const generalError = flash.error ?? errors.role;
+    const generalError = flash.error;
 
     return (
         <>
@@ -41,24 +34,18 @@ export default function Login({ role = 'pegawai', errors, flash }: LoginProps) {
                 </div>
 
                 <div className="login-card">
-                    <div className="role-tabs" role="tablist" aria-label="Pilih peran">
-                        {(Object.keys(roleLabels) as Role[]).map((tabRole) => (
-                            <button
-                                key={tabRole}
-                                type="button"
-                                role="tab"
-                                aria-selected={form.data.role === tabRole}
-                                className={`role-tab ${form.data.role === tabRole ? 'active' : ''}`}
-                                onClick={() => form.setData('role', tabRole)}
-                            >
-                                {tabRole === 'pegawai' ? <User size={15} /> : <Lock size={15} />}
-                                {roleLabels[tabRole]}
-                            </button>
-                        ))}
-                    </div>
-
                     {flash.success && (
-                        <div className="error-msg" style={{ display: 'block', background: '#F0FDF4', color: '#166534', borderColor: '#BBF7D0', borderLeftColor: '#16A34A' }} role="status">
+                        <div
+                            className="error-msg"
+                            style={{
+                                display: 'block',
+                                background: '#F0FDF4',
+                                color: '#166534',
+                                borderColor: '#BBF7D0',
+                                borderLeftColor: '#16A34A',
+                            }}
+                            role="status"
+                        >
                             {flash.success}
                         </div>
                     )}
@@ -73,7 +60,6 @@ export default function Login({ role = 'pegawai', errors, flash }: LoginProps) {
                         <div className="form-group">
                             <div className="label-row">
                                 <label htmlFor="username">Username</label>
-                                {form.data.role === 'owner' && <span className="badge-access">Akses Penuh</span>}
                             </div>
                             <div className="input-wrap">
                                 <User className="input-icon" size={16} />
@@ -94,7 +80,9 @@ export default function Login({ role = 'pegawai', errors, flash }: LoginProps) {
                         <div className="form-group">
                             <div className="label-row">
                                 <label htmlFor="password">Password</label>
-                                <span className="label-hint" aria-disabled="true">Lupa PIN?</span>
+                                <span className="label-hint" aria-disabled="true">
+                                    Lupa PIN?
+                                </span>
                             </div>
                             <div className="input-wrap">
                                 <Lock className="input-icon" size={16} />
@@ -117,16 +105,6 @@ export default function Login({ role = 'pegawai', errors, flash }: LoginProps) {
                                 </button>
                             </div>
                             {errors.password && <p className="field-error">{errors.password}</p>}
-                        </div>
-
-                        <div className="remember-row">
-                            <input
-                                id="remember"
-                                type="checkbox"
-                                checked={form.data.remember}
-                                onChange={(event) => form.setData('remember', event.target.checked)}
-                            />
-                            <label htmlFor="remember">Ingat perangkat ini</label>
                         </div>
 
                         <button type="submit" className="btn-login" disabled={form.processing}>

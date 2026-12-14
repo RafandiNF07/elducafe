@@ -3,11 +3,10 @@
 namespace App\Services;
 
 use App\Models\Akun;
-use App\Models\DetailTransaksi;
 use App\Models\Menu;
 use App\Models\Transaksi;
 use App\Support\Money;
-use Closure;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 
@@ -50,15 +49,7 @@ class Sistem
      */
     public function logout(int $idAkun): bool
     {
-        if (Auth::id() !== $idAkun) {
-            return false;
-        }
-
-        Auth::logout();
-        session()->invalidate();
-        session()->regenerateToken();
-
-        return true;
+        return Akun::akhiriSesi($idAkun);
     }
 
     /**
@@ -124,13 +115,7 @@ class Sistem
     {
         $this->validasiDataMenu($nama, $harga, $kategori);
 
-        $menu = Menu::query()->findOrFail($idMenu);
-
-        return $menu->update([
-            'nama' => trim($nama),
-            'harga' => Money::fromCents(Money::toCents($harga)),
-            'kategori' => $kategori,
-        ]);
+        return Menu::ubahMenu($idMenu, $nama, $harga, $kategori);
     }
 
     /**
@@ -138,13 +123,7 @@ class Sistem
      */
     public function hapusMenu(int $idMenu): bool
     {
-        $menu = Menu::query()->findOrFail($idMenu);
-
-        if ($menu->isUsedInTransactions()) {
-            return false;
-        }
-
-        return (bool) $menu->delete();
+        return Menu::hapusMenu($idMenu);
     }
 
     /**
@@ -262,10 +241,7 @@ class Sistem
      */
     public function ambilDaftarTransaksi(): Collection
     {
-        return Transaksi::query()
-            ->with(['detailTransaksi.menu', 'akun'])
-            ->latest('tanggal')
-            ->get();
+        return Transaksi::ambilSemuaTransaksi();
     }
 
     /**
@@ -273,8 +249,7 @@ class Sistem
      */
     public function ambilDetailTransaksi(string $idTransaksi): Transaksi
     {
-        return $this->cariTransaksi($idTransaksi)
-            ->load(['detailTransaksi.menu', 'akun']);
+        return Transaksi::ambilDetailTransaksi($idTransaksi);
     }
 
     /**
@@ -282,7 +257,7 @@ class Sistem
      */
     public function cariTransaksi(string $idTransaksi): Transaksi
     {
-        return Transaksi::query()->findOrFail($idTransaksi);
+        return Transaksi::cariTransaksi($idTransaksi) ?? throw new \RuntimeException('Transaksi tidak ditemukan.');
     }
 
     /**
@@ -295,7 +270,6 @@ class Sistem
         $this->paymentService->updateStatus(
             transaksi: $transaksi,
             status: $statusBaru,
-            changedBy: (int) Auth::id(),
         );
 
         return true;
@@ -306,9 +280,13 @@ class Sistem
      *
      * @return array{date: string, total_amount: string, paid_amount: string, unpaid_amount: string, transaction_count: int}
      */
-    public function ambilRekapPendapatan(string $tanggal): array
+    public function ambilRekapPendapatan(DateTimeInterface|string $tanggal): array
     {
-        return $this->reportService->dailySummary($tanggal);
+        $date = $tanggal instanceof DateTimeInterface
+            ? $tanggal->format('Y-m-d')
+            : $tanggal;
+
+        return $this->reportService->dailySummary($date);
     }
 
     /**
@@ -354,18 +332,5 @@ class Sistem
     public function tetapkanNilaiNol(): string
     {
         return '0.00';
-    }
-
-    /**
-     * Bantu: daftar detailTransaksi untuk satu transaksi (entity DetailTransaksi).
-     *
-     * @return Collection<int, DetailTransaksi>
-     */
-    public function ambilDetailTransaksiPerId(string $idTransaksi): Collection
-    {
-        return DetailTransaksi::query()
-            ->with('menu')
-            ->where('idTransaksi', $idTransaksi)
-            ->get();
     }
 }

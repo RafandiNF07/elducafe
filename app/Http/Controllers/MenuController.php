@@ -8,6 +8,7 @@ use App\Models\Menu;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 class MenuController extends Controller
 {
@@ -19,7 +20,7 @@ class MenuController extends Controller
         $menus = Menu::ambilSemuaMenu()
             ->map(fn (Menu $menu) => $this->menuProps($menu));
 
-        return Inertia::render('Menus', [
+        return Inertia::render('HalamanKelolaMenu', [
             'menus' => $menus,
         ]);
     }
@@ -32,7 +33,7 @@ class MenuController extends Controller
         $menus = Menu::ambilSemuaMenu()
             ->map(fn (Menu $m) => $this->menuProps($m));
 
-        return Inertia::render('Menus', [
+        return Inertia::render('HalamanKelolaMenu', [
             'menus' => $menus,
             'editing' => $this->menuProps($menu),
         ]);
@@ -45,11 +46,20 @@ class MenuController extends Controller
     {
         $data = $request->validated();
 
-        Menu::create([
-            'nama' => $data['nama'],
-            'harga' => $data['harga'],
-            'kategori' => $data['kategori'],
-        ]);
+        try {
+            Menu::create([
+                'nama' => $data['nama'],
+                'harga' => $data['harga'],
+                'kategori' => $data['kategori'],
+            ]);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return redirect()
+                ->route('menus.index')
+                ->withInput()
+                ->withErrors(['menu' => 'Data menu gagal disimpan. Silakan coba lagi.']);
+        }
 
         return redirect()
             ->route('menus.index', status: 303)
@@ -63,11 +73,20 @@ class MenuController extends Controller
     {
         $data = $request->validated();
 
-        $menu->update([
-            'nama' => $data['nama'],
-            'harga' => $data['harga'],
-            'kategori' => $data['kategori'],
-        ]);
+        try {
+            $menu->update([
+                'nama' => $data['nama'],
+                'harga' => $data['harga'],
+                'kategori' => $data['kategori'],
+            ]);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return redirect()
+                ->route('menus.index')
+                ->withInput()
+                ->withErrors(['menu' => 'Perubahan data menu gagal disimpan. Silakan coba lagi.']);
+        }
 
         return redirect()
             ->route('menus.index', status: 303)
@@ -85,7 +104,15 @@ class MenuController extends Controller
                 ->withErrors(['menu' => 'Menu tidak dapat dihapus karena sudah digunakan dalam transaksi.']);
         }
 
-        $menu->delete();
+        try {
+            $menu->delete();
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return redirect()
+                ->route('menus.index')
+                ->withErrors(['menu' => 'Data menu gagal dihapus. Silakan coba lagi.']);
+        }
 
         return redirect()
             ->route('menus.index', status: 303)

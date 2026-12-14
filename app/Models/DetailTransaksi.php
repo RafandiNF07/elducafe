@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Support\Money;
 use Database\Factories\DetailTransaksiFactory;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -83,5 +84,38 @@ class DetailTransaksi extends Model
     public function hitungSubtotal(): string
     {
         return Money::mul($this->hargaSatuan, $this->jumlah);
+    }
+
+    /**
+     * simpanDetail(idTransaksi, idMenu, hargaSatuan, jumlah, subtotal) : boolean
+     * (class diagram & sequence diagram DetailTransaksi).
+     */
+    public static function simpanDetail(
+        string $idTransaksi,
+        int $idMenu,
+        string $hargaSatuan,
+        int $jumlah,
+        string $subtotal,
+    ): bool {
+        return (bool) self::create([
+            'idTransaksi' => $idTransaksi,
+            'idMenu' => $idMenu,
+            'hargaSatuan' => Money::fromCents(Money::toCents($hargaSatuan)),
+            'jumlah' => $jumlah,
+            'subtotal' => Money::fromCents(Money::toCents($subtotal)),
+        ])->exists;
+    }
+
+    /**
+     * ambilDetail(idTransaksi) : List<DetailTransaksi> (class diagram & sequence diagram).
+     *
+     * @return Collection<int, self>
+     */
+    public static function ambilDetail(string $idTransaksi): Collection
+    {
+        return self::query()
+            ->with('menu')
+            ->where('idTransaksi', $idTransaksi)
+            ->get();
     }
 }
