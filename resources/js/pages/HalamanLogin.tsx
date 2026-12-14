@@ -29,7 +29,7 @@ export default function HalamanLogin({ errors, flash }: LoginProps) {
             <div id="login-page">
                 <div className="login-header">
                     <img src="/assets/logo-vertical.png" alt="Eldu Saji" className="logo-img-v" />
-                    <div className="store-title">ELDU-SAJI Coffee &amp; Eatery</div>
+                    <div className="store-title">EL DU Cafe</div>
                     <div className="store-sub">Jl. Bangau Sakti, Pekanbaru</div>
                 </div>
 
@@ -80,9 +80,6 @@ export default function HalamanLogin({ errors, flash }: LoginProps) {
                         <div className="form-group">
                             <div className="label-row">
                                 <label htmlFor="password">Password</label>
-                                <span className="label-hint" aria-disabled="true">
-                                    Lupa PIN?
-                                </span>
                             </div>
                             <div className="input-wrap">
                                 <Lock className="input-icon" size={16} />
@@ -108,14 +105,14 @@ export default function HalamanLogin({ errors, flash }: LoginProps) {
                         </div>
 
                         <button type="submit" className="btn-login" disabled={form.processing}>
-                            {form.processing ? 'Memproses…' : 'Masuk ke Sistem'}
+                            {form.processing ? 'Memproses…' : 'Login'}
                             <ArrowRight size={16} strokeWidth={2.5} />
                         </button>
                     </form>
                 </div>
 
                 <div className="login-footer-txt">
-                    ELDU-SAJI Coffee &amp; Eatery &bull; Jl. Bangau Sakti, Pekanbaru
+                    EL DU Cafe &bull; Jl. Bangau Sakti, Pekanbaru
                 </div>
             </div>
         </>

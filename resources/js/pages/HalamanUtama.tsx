@@ -17,7 +17,7 @@ const pegawaiMenus = [
 ] as const;
 
 export default function HalamanUtama({ auth, flash }: SharedProps) {
-    const isOwner = auth.user?.role === 'owner';
+    const isOwner = auth.user?.peran === 'Owner';
     const menus = isOwner ? ownerMenus : pegawaiMenus;
 
     return (

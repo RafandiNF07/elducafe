@@ -1,0 +1,125 @@
+<?php
+
+use App\Models\Akun;
+use App\Models\Menu;
+use App\Models\Transaksi;
+use App\Services\Sistem;
+use Illuminate\Validation\ValidationException;
+
+it('login mengidentifikasi peran akun yang berhasil masuk', function () {
+    $akun = Akun::factory()->owner()->create([
+        'username' => 'owner',
+        'password' => 'rahasia',
+    ]);
+
+    $hasil = app(Sistem::class)->login('owner', 'rahasia');
+
+    expect($hasil?->idAkun)->toBe($akun->idAkun)
+        ->and($hasil?->peran)->toBe(Akun::PERAN_OWNER);
+
+    $this->assertAuthenticatedAs($akun);
+});
+
+it('login menolak data yang kosong atau tidak sesuai', function () {
+    Akun::factory()->pegawai()->create([
+        'username' => 'pegawai',
+        'password' => 'rahasia',
+    ]);
+
+    $sistem = app(Sistem::class);
+
+    expect($sistem->login('', ''))->toBeNull()
+        ->and($sistem->login('pegawai', 'salah'))->toBeNull()
+        ->and($sistem->login('tidak-ada', 'rahasia'))->toBeNull();
+});
+
+it('tambah menu memvalidasi data lalu menyimpan melalui Menu::simpanMenu', function () {
+    $sistem = app(Sistem::class);
+
+    expect(fn () => $sistem->tambahMenu('', '15000', Menu::KATEGORI_MAKANAN))
+        ->toThrow(ValidationException::class)
+        ->and($sistem->tambahMenu('Nasi Goreng', '15000', Menu::KATEGORI_MAKANAN))
+        ->toBeTrue();
+
+    $this->assertDatabaseHas('menu', [
+        'nama' => 'Nasi Goreng',
+        'kategori' => Menu::KATEGORI_MAKANAN,
+    ]);
+});
+
+it('hapus menu memakai soft delete walau sudah dipakai transaksi', function () {
+    $menu = Menu::factory()->usedInTransactions()->create();
+    $sistem = app(Sistem::class);
+
+    expect($sistem->hapusMenu($menu->idMenu))->toBeTrue()
+        ->and(Menu::find($menu->idMenu))->toBeNull()
+        ->and(Menu::withTrashed()->find($menu->idMenu))->not->toBeNull();
+});
+
+it('kirim pesanan hanya menghitung rincian tanpa menyimpan transaksi', function () {
+    $pegawai = Akun::factory()->pegawai()->create();
+    $menu = Menu::factory()->create(['harga' => 15000]);
+    $this->actingAs($pegawai);
+
+    $rincian = app(Sistem::class)->kirimPesanan([
+        ['idMenu' => $menu->idMenu, 'jumlah' => 2],
+    ], 5);
+
+    expect($rincian['totalHarga'])->toBe('30000.00')
+        ->and($rincian['items'])->toBe([
+            ['menu_id' => $menu->idMenu, 'quantity' => 2],
+        ])
+        ->and(Transaksi::count())->toBe(0);
+});
+
+it('simpan pesanan menyimpan transaksi Belum Lunas beserta detail', function () {
+    $pegawai = Akun::factory()->pegawai()->create();
+    $menu = Menu::factory()->create(['harga' => 15000]);
+    $this->actingAs($pegawai);
+
+    $transaksi = app(Sistem::class)->simpanPesanan([
+        ['idMenu' => $menu->idMenu, 'jumlah' => 2],
+    ], 5);
+
+    expect($transaksi->statusPembayaran)->toBe(Transaksi::STATUS_BELUM_LUNAS)
+        ->and($transaksi->totalHarga)->toBe('30000.00')
+        ->and($transaksi->detailTransaksi)->toHaveCount(1)
+        ->and($transaksi->detailTransaksi->first()->subtotal)->toBe('30000.00');
+});
+
+it('rekap pendapatan memakai transaksi tanggal berjalan dan menghitung tiga nilai', function () {
+    $akun = Akun::factory()->pegawai()->create();
+    $hariIni = now('Asia/Jakarta')->toDateString();
+
+    Transaksi::factory()->create([
+        'tanggal' => now('Asia/Jakarta'),
+        'totalHarga' => '40000.00',
+        'statusPembayaran' => Transaksi::STATUS_LUNAS,
+        'idAkun' => $akun->idAkun,
+    ]);
+    Transaksi::factory()->create([
+        'tanggal' => now('Asia/Jakarta'),
+        'totalHarga' => '25000.00',
+        'statusPembayaran' => Transaksi::STATUS_BELUM_LUNAS,
+        'idAkun' => $akun->idAkun,
+    ]);
+
+    $rekap = app(Sistem::class)->ambilRekapPendapatan($hariIni);
+
+    expect($rekap)
+        ->date->toBe($hariIni)
+        ->total_amount->toBe('65000.00')
+        ->paid_amount->toBe('40000.00')
+        ->unpaid_amount->toBe('25000.00')
+        ->transaction_count->toBe(2);
+});
+
+it('rekap pendapatan menetapkan nilai nol bila tidak ada transaksi', function () {
+    $rekap = app(Sistem::class)->ambilRekapPendapatan(now('Asia/Jakarta')->toDateString());
+
+    expect($rekap)
+        ->total_amount->toBe('0.00')
+        ->paid_amount->toBe('0.00')
+        ->unpaid_amount->toBe('0.00')
+        ->transaction_count->toBe(0);
+});

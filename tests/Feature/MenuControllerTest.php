@@ -2,6 +2,8 @@
 
 use App\Models\Akun;
 use App\Models\Menu;
+use App\Services\Sistem;
+use RuntimeException;
 
 it('menampilkan halaman menu dengan daftar menu untuk owner', function () {
     $owner = Akun::factory()->owner()->create();
@@ -173,20 +175,17 @@ it('berhasil menghapus menu (soft delete)', function () {
     $this->assertSoftDeleted('menu', ['idMenu' => $menu->idMenu], null, 'deletedAt');
 });
 
-it('menolak menghapus menu yang sudah dipakai transaksi', function () {
+it('menghapus menu yang sudah dipakai transaksi dengan soft delete', function () {
     $owner = Akun::factory()->owner()->create();
     $menu = Menu::factory()->usedInTransactions()->create();
 
     $this->actingAs($owner)
         ->delete(route('menus.destroy', $menu))
         ->assertStatus(303)
-        ->assertRedirect(route('menus.index'))
-        ->assertSessionHasErrors(['menu']);
+        ->assertRedirect(route('menus.index'));
 
-    $this->assertDatabaseHas('menu', [
-        'idMenu' => $menu->idMenu,
-        'deletedAt' => null,
-    ]);
+    $this->assertSoftDeleted('menu', ['idMenu' => $menu->idMenu], null, 'deletedAt');
+    expect(Menu::withTrashed()->find($menu->idMenu))->not->toBeNull();
 });
 
 it('menolak menambah menu untuk pegawai', function () {
@@ -221,6 +220,27 @@ it('menolak menghapus menu untuk pegawai', function () {
     $this->actingAs($pegawai)
         ->delete(route('menus.destroy', $menu))
         ->assertForbidden();
+});
+
+it('menampilkan pesan error saat penyimpanan menu gagal (UC-02 E2)', function () {
+    $owner = Akun::factory()->owner()->create();
+
+    $this->mock(Sistem::class, function ($mock) {
+        $mock->shouldReceive('tambahMenu')
+            ->once()
+            ->andThrow(new RuntimeException('database tidak tersedia'));
+    });
+
+    $response = $this->actingAs($owner)->post(route('menus.store'), [
+        'nama' => 'Menu Uji',
+        'harga' => 10000,
+        'kategori' => Menu::KATEGORI_MAKANAN,
+    ]);
+
+    $response->assertRedirect(route('menus.index'))
+        ->assertSessionHasErrors([
+            'menu' => 'Data menu gagal disimpan. Silakan coba lagi.',
+        ]);
 });
 
 it('menampilkan flash success setelah menambah menu', function () {

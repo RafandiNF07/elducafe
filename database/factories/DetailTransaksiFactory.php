@@ -5,6 +5,7 @@ namespace Database\Factories;
 use App\Models\DetailTransaksi;
 use App\Models\Menu;
 use App\Models\Transaksi;
+use App\Support\Money;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -58,7 +59,7 @@ class DetailTransaksiFactory extends Factory
             'idMenu' => $menu->idMenu,
             'hargaSatuan' => $menu->harga,
             'jumlah' => $quantity,
-            'subtotal' => $menu->harga * $quantity,
+            'subtotal' => Money::mul($menu->harga, $quantity),
         ]);
     }
 }

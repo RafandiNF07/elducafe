@@ -8,10 +8,11 @@ import type { TransactionsPageProps } from '../types';
 const formatDate = (value: string | null): string =>
     value === null
         ? '—'
-        : new Date(`${value}T00:00:00`).toLocaleDateString('id-ID', {
+        : new Date(`${value}T00:00:00+07:00`).toLocaleDateString('id-ID', {
               day: '2-digit',
               month: 'long',
               year: 'numeric',
+              timeZone: 'Asia/Jakarta',
           });
 
 const formatDateTime = (value: string | null): string =>
@@ -23,6 +24,7 @@ const formatDateTime = (value: string | null): string =>
               year: 'numeric',
               hour: '2-digit',
               minute: '2-digit',
+              timeZone: 'Asia/Jakarta',
           });
 
 export default function HalamanRiwayatTransaksi({
@@ -32,7 +34,7 @@ export default function HalamanRiwayatTransaksi({
     selected,
     loadError,
 }: TransactionsPageProps) {
-    const isOwner = auth.user?.role === 'owner';
+    const isOwner = auth.user?.peran === 'Owner';
     const rows = transactions ?? [];
 
     const closeDetail = () => {

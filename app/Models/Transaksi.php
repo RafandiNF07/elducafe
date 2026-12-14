@@ -236,19 +236,6 @@ class Transaksi extends Model
             ->get();
     }
 
-    /**
-     * Hitung total harga dari seluruh detail transaksi (class diagram Transaksi).
-     */
-    public function hitungTotalHarga(): string
-    {
-        $totalCents = $this->detailTransaksi->reduce(
-            fn (int $carry, DetailTransaksi $detail): int => $carry + Money::toCents($detail->subtotal),
-            0,
-        );
-
-        return Money::fromCents($totalCents);
-    }
-
     #[Scope]
     protected function todayWib(Builder $query): void
     {

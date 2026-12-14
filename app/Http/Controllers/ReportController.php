@@ -18,14 +18,30 @@ class ReportController extends Controller
      */
     public function daily(): Response
     {
+        $date = now('Asia/Jakarta')->toDateString();
+
         try {
-            $summary = $this->reportService->dailySummary();
+            $transactions = $this->reportService->dailyTransactions($date);
         } catch (Throwable $exception) {
             report($exception);
 
             return Inertia::render('HalamanRekapPendapatan', [
                 'summary' => null,
-                'loadError' => 'Rekapitulasi tidak dapat ditampilkan untuk sementara waktu…',
+                'loadError' => 'Rekapitulasi pendapatan gagal diambil. Silakan coba lagi.',
+            ]);
+        }
+
+        try {
+            $summary = [
+                'date' => $date,
+                ...$this->reportService->summarize($transactions),
+            ];
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return Inertia::render('HalamanRekapPendapatan', [
+                'summary' => null,
+                'loadError' => 'Perhitungan rekapitulasi gagal dilakukan. Silakan coba lagi.',
             ]);
         }
 

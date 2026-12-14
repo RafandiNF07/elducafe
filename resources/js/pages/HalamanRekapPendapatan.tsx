@@ -6,14 +6,15 @@ import { formatRupiah } from '../money';
 import type { ReportsDailyPageProps } from '../types';
 
 const formatDate = (value: string): string =>
-    new Date(`${value}T00:00:00`).toLocaleDateString('id-ID', {
+    new Date(`${value}T00:00:00+07:00`).toLocaleDateString('id-ID', {
         weekday: 'long',
         day: '2-digit',
         month: 'long',
         year: 'numeric',
+        timeZone: 'Asia/Jakarta',
     });
 
-export default function ReportsDaily({ auth, flash, summary, loadError }: ReportsDailyPageProps) {
+export default function HalamanRekapPendapatan({ auth, flash, summary, loadError }: ReportsDailyPageProps) {
     return (
         <>
             <Head title="Rekapitulasi | ELDU-SAJI" />

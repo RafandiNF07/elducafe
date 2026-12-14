@@ -9,6 +9,7 @@ use App\Support\Money;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Klasse control Sistem pada class diagram.
@@ -24,7 +25,6 @@ class Sistem
     public function __construct(
         private readonly OrderService $orderService,
         private readonly PaymentService $paymentService,
-        private readonly ReportService $reportService,
     ) {}
 
     /**
@@ -32,11 +32,17 @@ class Sistem
      */
     public function login(string $username, string $password): ?Akun
     {
+        if (! $this->periksaKelengkapanData($username, $password)) {
+            return null;
+        }
+
         $akun = Akun::periksaKecocokanAkun($username, $password);
 
         if ($akun === null) {
             return null;
         }
+
+        $this->identifikasiPeran($akun);
 
         Auth::login($akun);
         session()->regenerate();
@@ -97,15 +103,15 @@ class Sistem
     /**
      * tambahMenu(nama, harga, kategori)
      */
-    public function tambahMenu(string $nama, string $harga, string $kategori): Menu
+    public function tambahMenu(string $nama, string $harga, string $kategori): bool
     {
-        $this->validasiDataMenu($nama, $harga, $kategori);
+        if (! $this->validasiDataMenu($nama, $harga, $kategori)) {
+            throw ValidationException::withMessages([
+                'nama' => 'Data menu belum lengkap atau tidak valid.',
+            ]);
+        }
 
-        return Menu::create([
-            'nama' => trim($nama),
-            'harga' => Money::fromCents(Money::toCents($harga)),
-            'kategori' => $kategori,
-        ]);
+        return Menu::simpanMenu($nama, $harga, $kategori);
     }
 
     /**
@@ -113,9 +119,13 @@ class Sistem
      */
     public function ubahMenu(int $idMenu, string $nama, string $harga, string $kategori): bool
     {
-        $this->validasiDataMenu($nama, $harga, $kategori);
+        if (! $this->validasiDataMenu($nama, $harga, $kategori)) {
+            throw ValidationException::withMessages([
+                'nama' => 'Data menu belum lengkap atau tidak valid.',
+            ]);
+        }
 
-        return Menu::ubahMenu($idMenu, $nama, $harga, $kategori);
+        return Menu::perbaruiMenu($idMenu, $nama, $harga, $kategori);
     }
 
     /**
@@ -143,20 +153,26 @@ class Sistem
      *
      * @param  array<int, array{idMenu: int, menu_id?: int, jumlah: int, quantity?: int}>  $itemPesanan
      */
-    public function kirimPesanan(array $itemPesanan, int $noMeja): Transaksi
+    /**
+     * @return array{items: array<int, array{menu_id: int, quantity: int}>, totalHarga: string}
+     */
+    public function kirimPesanan(array $itemPesanan, int $noMeja): array
     {
-        $this->validasiPesanan($itemPesanan);
+        if (! $this->validasiPesanan($itemPesanan)) {
+            throw ValidationException::withMessages([
+                'items' => 'Jumlah pesanan harus lebih dari nol.',
+            ]);
+        }
 
         $items = collect($itemPesanan)->map(fn (array $item): array => [
             'menu_id' => (int) ($item['idMenu'] ?? $item['menu_id']),
             'quantity' => (int) ($item['jumlah'] ?? $item['quantity']),
         ])->all();
 
-        return $this->orderService->createOrder(
-            tableNumber: $noMeja,
-            items: $items,
-            createdBy: (int) Auth::id(),
-        );
+        return [
+            'items' => $items,
+            'totalHarga' => $this->hitungTotalHarga($itemPesanan),
+        ];
     }
 
     /**
@@ -219,7 +235,13 @@ class Sistem
      */
     public function simpanPesanan(array $itemPesanan, int $noMeja): Transaksi
     {
-        return $this->kirimPesanan($itemPesanan, $noMeja);
+        $pesanan = $this->kirimPesanan($itemPesanan, $noMeja);
+
+        return $this->orderService->createOrder(
+            tableNumber: $noMeja,
+            items: $pesanan['items'],
+            createdBy: (int) Auth::id(),
+        );
     }
 
     /**
@@ -286,7 +308,39 @@ class Sistem
             ? $tanggal->format('Y-m-d')
             : $tanggal;
 
-        return $this->reportService->dailySummary($date);
+        $daftarTransaksi = Transaksi::ambilTransaksiByTanggal($date);
+        $this->periksaStatusPembayaran($daftarTransaksi);
+
+        if ($daftarTransaksi->isEmpty()) {
+            return [
+                'date' => $date,
+                'total_amount' => $this->tetapkanNilaiNol(),
+                'paid_amount' => $this->tetapkanNilaiNol(),
+                'unpaid_amount' => $this->tetapkanNilaiNol(),
+                'transaction_count' => 0,
+            ];
+        }
+
+        $paidCents = 0;
+        $unpaidCents = 0;
+
+        foreach ($daftarTransaksi as $transaksi) {
+            $cents = Money::toCents((string) $transaksi->totalHarga);
+
+            if ($transaksi->statusPembayaran === Transaksi::STATUS_LUNAS) {
+                $paidCents += $cents;
+            } else {
+                $unpaidCents += $cents;
+            }
+        }
+
+        return [
+            'date' => $date,
+            'total_amount' => $this->hitungTotalPendapatan($daftarTransaksi),
+            'paid_amount' => Money::fromCents($paidCents),
+            'unpaid_amount' => Money::fromCents($unpaidCents),
+            'transaction_count' => $daftarTransaksi->count(),
+        ];
     }
 
     /**

@@ -9,10 +9,11 @@ import type { PaymentsPageProps, TransactionDisplay } from '../types';
 const formatDate = (value: string | null): string =>
     value === null
         ? '—'
-        : new Date(`${value}T00:00:00`).toLocaleDateString('id-ID', {
+        : new Date(`${value}T00:00:00+07:00`).toLocaleDateString('id-ID', {
               day: '2-digit',
               month: 'long',
               year: 'numeric',
+              timeZone: 'Asia/Jakarta',
           });
 
 export default function HalamanStatusPembayaran({

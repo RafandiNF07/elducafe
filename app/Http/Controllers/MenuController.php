@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreMenuRequest;
 use App\Http\Requests\UpdateMenuRequest;
 use App\Models\Menu;
+use App\Services\Sistem;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -12,12 +13,16 @@ use Throwable;
 
 class MenuController extends Controller
 {
+    public function __construct(
+        private readonly Sistem $sistem,
+    ) {}
+
     /**
      * Display a listing of menus.
      */
     public function index(): Response
     {
-        $menus = Menu::ambilSemuaMenu()
+        $menus = $this->sistem->ambilDaftarMenu()
             ->map(fn (Menu $menu) => $this->menuProps($menu));
 
         return Inertia::render('HalamanKelolaMenu', [
@@ -30,7 +35,7 @@ class MenuController extends Controller
      */
     public function edit(Menu $menu): Response
     {
-        $menus = Menu::ambilSemuaMenu()
+        $menus = $this->sistem->ambilDaftarMenu()
             ->map(fn (Menu $m) => $this->menuProps($m));
 
         return Inertia::render('HalamanKelolaMenu', [
@@ -47,11 +52,7 @@ class MenuController extends Controller
         $data = $request->validated();
 
         try {
-            Menu::create([
-                'nama' => $data['nama'],
-                'harga' => $data['harga'],
-                'kategori' => $data['kategori'],
-            ]);
+            $this->sistem->tambahMenu($data['nama'], $data['harga'], $data['kategori']);
         } catch (Throwable $exception) {
             report($exception);
 
@@ -74,11 +75,7 @@ class MenuController extends Controller
         $data = $request->validated();
 
         try {
-            $menu->update([
-                'nama' => $data['nama'],
-                'harga' => $data['harga'],
-                'kategori' => $data['kategori'],
-            ]);
+            $this->sistem->ubahMenu($menu->idMenu, $data['nama'], $data['harga'], $data['kategori']);
         } catch (Throwable $exception) {
             report($exception);
 
@@ -98,14 +95,8 @@ class MenuController extends Controller
      */
     public function destroy(Menu $menu): RedirectResponse
     {
-        if ($menu->isUsedInTransactions()) {
-            return redirect()
-                ->route('menus.index', status: 303)
-                ->withErrors(['menu' => 'Menu tidak dapat dihapus karena sudah digunakan dalam transaksi.']);
-        }
-
         try {
-            $menu->delete();
+            $this->sistem->hapusMenu($menu->idMenu);
         } catch (Throwable $exception) {
             report($exception);
 

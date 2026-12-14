@@ -16,7 +16,7 @@ const categoryEmoji: Record<string, string> = {
     Minuman: '🥤',
 };
 
-export default function Menus({ auth, flash, errors, menus, editing }: MenusProps) {
+export default function HalamanKelolaMenu({ auth, flash, errors, menus, editing }: MenusProps) {
     const [modal, setModal] = useState<'create' | 'edit' | null>(editing ? 'edit' : null);
     const [menuBeingEdited, setMenuBeingEdited] = useState<MenuItem | null>(editing ?? null);
     const [menuToDelete, setMenuToDelete] = useState<MenuItem | null>(null);
@@ -123,6 +123,12 @@ export default function Menus({ auth, flash, errors, menus, editing }: MenusProp
                                 Tambah Menu
                             </button>
                         </div>
+
+                        {errors.menu && (
+                            <p className="field-error" role="alert" style={{ marginBottom: 12 }}>
+                                {errors.menu}
+                            </p>
+                        )}
 
                         <div
                             style={{
@@ -311,7 +317,8 @@ export default function Menus({ auth, flash, errors, menus, editing }: MenusProp
                                     id="menu-price"
                                     name="harga"
                                     type="number"
-                                    min={1}
+                                    min={0.01}
+                                    step="0.01"
                                     required
                                     value={form.data.harga}
                                     onChange={(event) => form.setData('harga', event.target.value)}
@@ -363,7 +370,7 @@ export default function Menus({ auth, flash, errors, menus, editing }: MenusProp
                                 onClick={submitDelete}
                                 disabled={form.processing}
                             >
-                                {form.processing ? 'Memproses…' : 'Hapus'}
+                                {form.processing ? 'Memproses…' : 'Konfirmasi'}
                             </button>
                         </div>
                     </div>

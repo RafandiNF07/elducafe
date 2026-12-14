@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Transaksi;
+use App\Services\Sistem;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -10,6 +11,10 @@ use Throwable;
 
 class TransactionController extends Controller
 {
+    public function __construct(
+        private readonly Sistem $sistem,
+    ) {}
+
     /**
      * Display the transaction history (seluruh transaksi tersimpan).
      */
@@ -25,7 +30,7 @@ class TransactionController extends Controller
     {
         return $this->renderHistory(
             $request,
-            $transaksi->load(['detailTransaksi.menu', 'akun']),
+            $this->sistem->ambilDetailTransaksi($transaksi->idTransaksi),
         );
     }
 
@@ -35,7 +40,7 @@ class TransactionController extends Controller
     private function renderHistory(Request $request, ?Transaksi $selected = null): Response
     {
         try {
-            $transactions = Transaksi::ambilSemuaTransaksi()
+            $transactions = $this->sistem->ambilDaftarTransaksi()
                 ->map(fn (Transaksi $transaksi) => $this->transactionProps($transaksi));
         } catch (Throwable $exception) {
             report($exception);

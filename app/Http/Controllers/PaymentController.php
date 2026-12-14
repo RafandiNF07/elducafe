@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\UpdatePaymentRequest;
 use App\Models\Transaksi;
-use App\Services\PaymentService;
+use App\Services\Sistem;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -14,7 +14,7 @@ use Throwable;
 class PaymentController extends Controller
 {
     public function __construct(
-        private readonly PaymentService $paymentService,
+        private readonly Sistem $sistem,
     ) {}
 
     /**
@@ -23,11 +23,7 @@ class PaymentController extends Controller
     public function index(): Response
     {
         try {
-            $transactions = Transaksi::query()
-                ->with(['detailTransaksi.menu', 'akun'])
-                ->latest('tanggal')
-                ->limit(100)
-                ->get()
+            $transactions = $this->sistem->ambilDaftarTransaksi()
                 ->map(fn (Transaksi $transaksi) => $this->transactionProps($transaksi));
         } catch (Throwable $exception) {
             report($exception);
@@ -52,10 +48,7 @@ class PaymentController extends Controller
         $status = (string) ($data['statusPembayaran'] ?? $data['payment_status'] ?? '');
 
         try {
-            $this->paymentService->updateStatus(
-                transaksi: $transaksi,
-                status: $status,
-            );
+            $this->sistem->ubahStatusPembayaran($transaksi->idTransaksi, $status);
         } catch (ValidationException $exception) {
             throw $exception;
         } catch (Throwable $exception) {

@@ -4,6 +4,7 @@ use App\Models\Akun;
 use App\Models\Transaksi;
 use App\Services\ReportService;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Collection;
 use Inertia\Testing\AssertableInertia as Assert;
 
 it('menghitung total nilai, lunas, dan belum lunas untuk hari ini', function () {
@@ -145,11 +146,11 @@ it('menolak akses rekapitulasi tanpa login', function () {
     $this->get(route('reports.daily'))->assertRedirect(route('login'));
 });
 
-it('menampilkan pesan saat rekapitulasi gagal dihitung', function () {
+it('menampilkan pesan saat data rekapitulasi gagal diambil', function () {
     $owner = Akun::factory()->owner()->create();
 
     $this->mock(ReportService::class, function ($mock) {
-        $mock->shouldReceive('dailySummary')
+        $mock->shouldReceive('dailyTransactions')
             ->once()
             ->andThrow(new RuntimeException('database tidak tersedia'));
     });
@@ -160,6 +161,29 @@ it('menampilkan pesan saat rekapitulasi gagal dihitung', function () {
         ->assertInertia(fn (Assert $page) => $page
             ->component('HalamanRekapPendapatan')
             ->where('summary', null)
-            ->where('loadError', 'Rekapitulasi tidak dapat ditampilkan untuk sementara waktu…')
+            ->where('loadError', 'Rekapitulasi pendapatan gagal diambil. Silakan coba lagi.')
+        );
+});
+
+it('menampilkan pesan saat perhitungan rekapitulasi gagal', function () {
+    $owner = Akun::factory()->owner()->create();
+
+    $this->mock(ReportService::class, function ($mock) {
+        $mock->shouldReceive('dailyTransactions')
+            ->once()
+            ->andReturn(new Collection);
+
+        $mock->shouldReceive('summarize')
+            ->once()
+            ->andThrow(new RuntimeException('perhitungan gagal'));
+    });
+
+    $this->actingAs($owner)
+        ->get(route('reports.daily'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('HalamanRekapPendapatan')
+            ->where('summary', null)
+            ->where('loadError', 'Perhitungan rekapitulasi gagal dilakukan. Silakan coba lagi.')
         );
 });

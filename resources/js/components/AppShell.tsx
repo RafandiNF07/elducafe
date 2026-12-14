@@ -28,7 +28,7 @@ const ownerLinks = [
 const initial = (name: string): string => name.trim().charAt(0).toUpperCase() || '?';
 
 export default function AppShell({ user, active, children }: AppShellProps) {
-    if (user.role === 'owner') {
+    if (user.peran === 'Owner') {
         return (
             <div className="app-shell">
                 <aside className="sidebar">

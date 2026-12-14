@@ -57,7 +57,6 @@ PostgreSQL pertama kali diinisialisasi.
 - `app/Http/Requests` — Form Request (validasi)
 - `app/Services` — aturan bisnis dan transaksi basis data
 - `app/Models` — model Eloquent
-- `app/Policies` — otorisasi per peran
 - `resources/js/pages` — halaman React (dikerjakan Desainer)
 - `routes/web.php` — route Inertia
 - `docker/` — Caddyfile, entrypoint, init database

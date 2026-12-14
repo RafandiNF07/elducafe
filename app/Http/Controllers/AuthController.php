@@ -4,9 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\LoginRequest;
 use App\Models\Akun;
+use App\Services\Sistem;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -15,6 +15,10 @@ use Throwable;
 
 class AuthController extends Controller
 {
+    public function __construct(
+        private readonly Sistem $sistem,
+    ) {}
+
     /**
      * Show the login page.
      */
@@ -40,7 +44,7 @@ class AuthController extends Controller
                 );
             }
 
-            $akun = Akun::periksaKecocokanAkun($username, $request->string('password')->toString());
+            $akun = $this->sistem->login($username, $request->string('password')->toString());
 
             if ($akun === null) {
                 RateLimiter::hit($rateLimitKey, 60);
@@ -48,8 +52,6 @@ class AuthController extends Controller
                 return $this->loginError($request, 'Username atau password salah.');
             }
 
-            Auth::login($akun);
-            $request->session()->regenerate();
             RateLimiter::clear($rateLimitKey);
 
             return redirect()

@@ -40,43 +40,43 @@ Route::middleware('auth')->group(function () {
         ->name('halaman-utama');
 
     Route::get('/menus', [MenuController::class, 'index'])
-        ->middleware('role:owner')
+        ->middleware('role:Owner')
         ->name('menus.index');
 
     Route::post('/menus', [MenuController::class, 'store'])
-        ->middleware('role:owner')
+        ->middleware('role:Owner')
         ->name('menus.store');
 
     Route::get('/menus/{menu}/edit', [MenuController::class, 'edit'])
-        ->middleware('role:owner')
+        ->middleware('role:Owner')
         ->name('menus.edit');
 
     Route::put('/menus/{menu}', [MenuController::class, 'update'])
-        ->middleware('role:owner')
+        ->middleware('role:Owner')
         ->name('menus.update');
 
     Route::delete('/menus/{menu}', [MenuController::class, 'destroy'])
-        ->middleware('role:owner')
+        ->middleware('role:Owner')
         ->name('menus.destroy');
 
     Route::get('/orders', [OrderController::class, 'index'])
-        ->middleware('role:pegawai')
+        ->middleware('role:Pegawai')
         ->name('orders.index');
 
     Route::post('/orders', [OrderController::class, 'store'])
-        ->middleware('role:pegawai')
+        ->middleware('role:Pegawai')
         ->name('orders.store');
 
     Route::patch('/transactions/{transaksi}/table', [OrderController::class, 'updateTable'])
-        ->middleware('role:pegawai')
+        ->middleware('role:Pegawai')
         ->name('orders.updateTable');
 
     Route::get('/payments', [PaymentController::class, 'index'])
-        ->middleware('role:pegawai')
+        ->middleware('role:Pegawai')
         ->name('payments.index');
 
     Route::patch('/transactions/{transaksi}/payment', [PaymentController::class, 'update'])
-        ->middleware('role:pegawai')
+        ->middleware('role:Pegawai')
         ->name('payments.update');
 
     Route::get('/transactions', [TransactionController::class, 'index'])
@@ -86,6 +86,6 @@ Route::middleware('auth')->group(function () {
         ->name('transactions.show');
 
     Route::get('/reports/daily', [ReportController::class, 'daily'])
-        ->middleware('role:owner')
+        ->middleware('role:Owner')
         ->name('reports.daily');
 });

@@ -6,7 +6,7 @@ use App\Http\Requests\StoreOrderRequest;
 use App\Http\Requests\UpdateTableRequest;
 use App\Models\Menu;
 use App\Models\Transaksi;
-use App\Services\OrderService;
+use App\Services\Sistem;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -16,12 +16,12 @@ use Throwable;
 class OrderController extends Controller
 {
     public function __construct(
-        private readonly OrderService $orderService,
+        private readonly Sistem $sistem,
     ) {}
 
     public function index(): Response
     {
-        $menus = Menu::ambilSemuaMenu()
+        $menus = $this->sistem->ambilDaftarMenu()
             ->map(fn (Menu $menu) => $this->menuProps($menu));
 
         $transactions = Transaksi::todayWib()
@@ -47,11 +47,7 @@ class OrderController extends Controller
         ])->all();
 
         try {
-            $this->orderService->createOrder(
-                tableNumber: (int) $data['noMeja'],
-                items: $items,
-                createdBy: (int) $request->user()->getKey(),
-            );
+            $this->sistem->simpanPesanan($items, (int) $data['noMeja']);
         } catch (ValidationException $exception) {
             throw $exception;
         } catch (Throwable $exception) {
@@ -73,10 +69,7 @@ class OrderController extends Controller
         $data = $request->validated();
 
         try {
-            $this->orderService->updateTableNumber(
-                transaction: $transaksi,
-                tableNumber: (int) $data['noMeja'],
-            );
+            $this->sistem->ubahNomorMeja($transaksi->idTransaksi, (int) $data['noMeja']);
         } catch (Throwable $exception) {
             report($exception);
 

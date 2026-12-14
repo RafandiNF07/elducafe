@@ -79,11 +79,6 @@ class Menu extends Model
         return $this->hasMany(DetailTransaksi::class, 'idMenu');
     }
 
-    public function isUsedInTransactions(): bool
-    {
-        return $this->detailTransaksi()->exists();
-    }
-
     /**
      * Ambil seluruh menu aktif (class diagram Menu).
      *
@@ -127,10 +122,6 @@ class Menu extends Model
     public static function hapusMenu(int $idMenu): bool
     {
         $menu = self::query()->findOrFail($idMenu);
-
-        if ($menu->isUsedInTransactions()) {
-            return false;
-        }
 
         return (bool) $menu->delete();
     }

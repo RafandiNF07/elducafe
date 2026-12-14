@@ -16,12 +16,14 @@ const formatDate = (date: Date): string =>
         day: 'numeric',
         month: 'short',
         year: 'numeric',
+        timeZone: 'Asia/Jakarta',
     });
 
 const formatTime = (date: Date): string =>
     `${date.toLocaleTimeString('id-ID', {
         hour: '2-digit',
         minute: '2-digit',
+        timeZone: 'Asia/Jakarta',
     })} WIB`;
 
 interface CartEntry {
@@ -37,11 +39,12 @@ function StatusBadge({ status }: { status: string }) {
     );
 }
 
-export default function Orders({ auth, flash, errors, menus, transactions }: OrdersPageProps) {
+export default function HalamanPemesanan({ auth, flash, errors, menus, transactions }: OrdersPageProps) {
     const [cart, setCart] = useState<CartEntry[]>([]);
     const [tableNumber, setTableNumber] = useState('');
     const [submitting, setSubmitting] = useState(false);
     const [updatingTableId, setUpdatingTableId] = useState<string | null>(null);
+    const [updatingTableSubmitting, setUpdatingTableSubmitting] = useState(false);
     const [newTableNumber, setNewTableNumber] = useState('');
     const [search, setSearch] = useState('');
     const [categoryFilter, setCategoryFilter] = useState<'Semua' | 'Makanan' | 'Minuman'>('Semua');
@@ -91,8 +94,6 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
     const total = cart.reduce((sum, entry) => sum + mulPrice(entry.menu.harga, entry.quantity), 0);
 
     const orderError =
-        errors.noMeja ??
-        errors.table_number ??
         errors.items ??
         Object.entries(errors).find(([key]) => key.startsWith('items.'))?.[1];
 
@@ -120,6 +121,7 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
                 preserveState: true,
                 onSuccess: () => {
                     setCart([]);
+                    setTableNumber('');
                 },
                 onFinish: () => {
                     setSubmitting(false);
@@ -129,10 +131,11 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
     };
 
     const updateTable = (transaction: TransactionDisplay) => {
-        if (newTableNumber === '') {
+        if (newTableNumber === '' || updatingTableSubmitting) {
             return;
         }
 
+        setUpdatingTableSubmitting(true);
         setUpdatingTableId(transaction.idTransaksi);
 
         router.patch(
@@ -143,6 +146,9 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
                 onSuccess: () => {
                     setUpdatingTableId(null);
                     setNewTableNumber('');
+                },
+                onFinish: () => {
+                    setUpdatingTableSubmitting(false);
                 },
             },
         );
@@ -434,7 +440,10 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
                                 <button
                                     type="button"
                                     className="btn-cancel-order"
-                                    onClick={() => setCart([])}
+                                    onClick={() => {
+                                        setCart([]);
+                                        setTableNumber('');
+                                    }}
                                     disabled={cart.length === 0 || submitting}
                                 >
                                     Batalkan Pesanan
@@ -528,7 +537,10 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
                                                                 onClick={() =>
                                                                     updateTable(transaction)
                                                                 }
-                                                                disabled={newTableNumber === ''}
+                                                                disabled={
+                                                                    newTableNumber === '' ||
+                                                                    updatingTableSubmitting
+                                                                }
                                                             >
                                                                 Simpan
                                                             </button>
@@ -539,9 +551,24 @@ export default function Orders({ auth, flash, errors, menus, transactions }: Ord
                                                                     setUpdatingTableId(null);
                                                                     setNewTableNumber('');
                                                                 }}
+                                                                disabled={updatingTableSubmitting}
                                                             >
                                                                 Batal
                                                             </button>
+                                                            {(errors.noMeja ??
+                                                                errors.table_number) && (
+                                                                <p
+                                                                    className="field-error"
+                                                                    style={{
+                                                                        flexBasis: '100%',
+                                                                        textAlign: 'right',
+                                                                        margin: 0,
+                                                                    }}
+                                                                >
+                                                                    {errors.noMeja ??
+                                                                        errors.table_number}
+                                                                </p>
+                                                            )}
                                                         </div>
                                                     ) : (
                                                         <button
