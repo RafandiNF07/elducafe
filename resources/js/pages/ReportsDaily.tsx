@@ -2,10 +2,8 @@ import { Head } from '@inertiajs/react';
 import { Calendar, CheckCircle, Clock, Receipt } from 'lucide-react';
 import AppShell from '../components/AppShell';
 import FlashToast from '../components/FlashToast';
+import { formatRupiah } from '../money';
 import type { ReportsDailyPageProps } from '../types';
-
-const formatRupiah = (value: number): string =>
-    `Rp${new Intl.NumberFormat('id-ID').format(value)}`;
 
 const formatDate = (value: string): string =>
     new Date(`${value}T00:00:00`).toLocaleDateString('id-ID', {
@@ -58,19 +56,24 @@ export default function ReportsDaily({ auth, flash, summary, loadError }: Report
                                             color: 'var(--gray-600)',
                                         }}
                                     >
-                                        Belum ada transaksi pada hari ini. Ketiga nilai rekapitulasi ditampilkan Rp0.
+                                        Belum ada transaksi pada hari ini. Ketiga nilai rekapitulasi
+                                        ditampilkan Rp0.
                                     </div>
                                 )}
 
                                 <div className="rekap-summary">
                                     <div className="rekap-card blue">
                                         <div className="rekap-card-header">
-                                            <span className="rekap-card-title">Total Nilai Transaksi</span>
+                                            <span className="rekap-card-title">
+                                                Total Nilai Transaksi
+                                            </span>
                                             <div className="rekap-card-icon">
                                                 <Receipt size={16} color="white" />
                                             </div>
                                         </div>
-                                        <div className="rekap-amount">{formatRupiah(summary.total_amount)}</div>
+                                        <div className="rekap-amount">
+                                            {formatRupiah(summary.total_amount)}
+                                        </div>
                                         <div className="rekap-sub">
                                             {summary.transaction_count} transaksi tercatat
                                         </div>
@@ -78,34 +81,52 @@ export default function ReportsDaily({ auth, flash, summary, loadError }: Report
 
                                     <div className="rekap-card">
                                         <div className="rekap-card-header">
-                                            <span className="rekap-card-title" style={{ color: 'var(--gray-500)' }}>
+                                            <span
+                                                className="rekap-card-title"
+                                                style={{ color: 'var(--gray-500)' }}
+                                            >
                                                 Total Lunas
                                             </span>
                                             <div className="rekap-card-icon gray">
                                                 <CheckCircle size={16} color="#16A34A" />
                                             </div>
                                         </div>
-                                        <div className="rekap-amount" style={{ color: 'var(--gray-900)' }}>
+                                        <div
+                                            className="rekap-amount"
+                                            style={{ color: 'var(--gray-900)' }}
+                                        >
                                             {formatRupiah(summary.paid_amount)}
                                         </div>
-                                        <div className="rekap-sub" style={{ color: 'var(--gray-500)' }}>
+                                        <div
+                                            className="rekap-sub"
+                                            style={{ color: 'var(--gray-500)' }}
+                                        >
                                             Transaksi berstatus Lunas
                                         </div>
                                     </div>
 
                                     <div className="rekap-card">
                                         <div className="rekap-card-header">
-                                            <span className="rekap-card-title" style={{ color: 'var(--gray-500)' }}>
+                                            <span
+                                                className="rekap-card-title"
+                                                style={{ color: 'var(--gray-500)' }}
+                                            >
                                                 Total Belum Lunas
                                             </span>
                                             <div className="rekap-card-icon gray">
                                                 <Clock size={16} color="#D97706" />
                                             </div>
                                         </div>
-                                        <div className="rekap-amount" style={{ color: 'var(--gray-900)' }}>
+                                        <div
+                                            className="rekap-amount"
+                                            style={{ color: 'var(--gray-900)' }}
+                                        >
                                             {formatRupiah(summary.unpaid_amount)}
                                         </div>
-                                        <div className="rekap-sub" style={{ color: 'var(--gray-500)' }}>
+                                        <div
+                                            className="rekap-sub"
+                                            style={{ color: 'var(--gray-500)' }}
+                                        >
                                             Transaksi berstatus Belum Lunas
                                         </div>
                                     </div>

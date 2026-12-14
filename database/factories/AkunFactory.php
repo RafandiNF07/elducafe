@@ -2,15 +2,15 @@
 
 namespace Database\Factories;
 
-use App\Models\User;
+use App\Models\Akun;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 /**
- * @extends Factory<User>
+ * @extends Factory<Akun>
  */
-class UserFactory extends Factory
+class AkunFactory extends Factory
 {
     /**
      * The current password being used by the factory.
@@ -25,11 +25,9 @@ class UserFactory extends Factory
     public function definition(): array
     {
         return [
-            'name' => fake()->name(),
             'username' => Str::lower(fake()->unique()->userName()),
             'password' => static::$password ??= Hash::make('password'),
-            'role' => User::ROLE_PEGAWAI,
-            'remember_token' => Str::random(10),
+            'peran' => Akun::PERAN_PEGAWAI,
         ];
     }
 
@@ -39,7 +37,7 @@ class UserFactory extends Factory
     public function owner(): static
     {
         return $this->state(fn (array $attributes) => [
-            'role' => User::ROLE_OWNER,
+            'peran' => Akun::PERAN_OWNER,
         ]);
     }
 
@@ -49,7 +47,7 @@ class UserFactory extends Factory
     public function pegawai(): static
     {
         return $this->state(fn (array $attributes) => [
-            'role' => User::ROLE_PEGAWAI,
+            'peran' => Akun::PERAN_PEGAWAI,
         ]);
     }
 }

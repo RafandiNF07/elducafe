@@ -1,10 +1,14 @@
 export type Role = 'owner' | 'pegawai';
 
+export type Peran = 'Owner' | 'Pegawai';
+
 export interface AuthUser {
     id: number;
+    idAkun: number;
     name: string;
     username: string;
     role: Role;
+    peran: Peran;
 }
 
 export interface SharedProps {
@@ -25,42 +29,59 @@ export interface LoginForm {
 }
 
 export interface MenuItem {
+    idMenu: number;
     id: number;
+    nama: string;
     name: string;
-    price: number;
+    harga: string;
+    price: string;
+    kategori: 'Makanan' | 'Minuman';
     category: 'Makanan' | 'Minuman';
-    description: string | null;
-    image_path: string | null;
-    image_url: string | null;
 }
 
 export interface OrderItemForm {
+    idMenu: number;
     menu_id: number;
+    jumlah: number;
     quantity: number;
 }
 
 export interface CartItem extends MenuItem {
     quantity: number;
-    subtotal: number;
+    jumlah: number;
+    subtotal: string;
 }
 
 export interface TransactionItemDisplay {
+    idDetail: number;
     id: number;
-    menu_name: string;
-    unit_price: number;
+    idTransaksi: string;
+    idMenu: number;
+    hargaSatuan: string;
+    jumlah: number;
+    subtotal: string;
+    menu_name: string | null;
+    nama: string | null;
+    unit_price: string;
     quantity: number;
-    subtotal: number;
 }
 
 export interface TransactionDisplay {
-    id: number;
+    idTransaksi: string;
+    id: string;
+    idAkun: number;
+    tanggal: string | null;
+    noMeja: number;
+    totalHarga: string;
+    statusPembayaran: 'Belum Lunas' | 'Lunas';
     code: string;
     table_number: number;
-    transaction_date: string;
-    total_amount: number;
+    transaction_date: string | null;
+    total_amount: string;
     payment_status: 'Belum Lunas' | 'Lunas';
-    created_at: string;
+    created_at: string | null;
     creator?: string | null;
+    detailTransaksi: TransactionItemDisplay[];
     items: TransactionItemDisplay[];
 }
 
@@ -112,9 +133,9 @@ export interface TransactionsPageProps extends SharedProps {
 
 export interface DailySummary {
     date: string;
-    total_amount: number;
-    paid_amount: number;
-    unpaid_amount: number;
+    total_amount: string;
+    paid_amount: string;
+    unpaid_amount: string;
     transaction_count: number;
 }
 

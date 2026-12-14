@@ -13,7 +13,7 @@ class MenuSeeder extends Seeder
     public function run(): void
     {
         $menus = [
-            Menu::CATEGORY_MAKANAN => [
+            Menu::KATEGORI_MAKANAN => [
                 'Ayam Penyet' => 15000,
                 'Ayam Bakar' => 15000,
                 'Lele Goreng' => 18000,
@@ -38,7 +38,7 @@ class MenuSeeder extends Seeder
                 'Bakso Telur' => 17000,
                 'Bakso Komplit' => 22000,
             ],
-            Menu::CATEGORY_MINUMAN => [
+            Menu::KATEGORI_MINUMAN => [
                 'Kopi Gula Aren' => 18000,
                 'Butterscotch' => 18000,
                 'Macchiato' => 18000,
@@ -84,16 +84,16 @@ class MenuSeeder extends Seeder
 
         foreach ($menus as $category => $items) {
             foreach ($items as $name => $price) {
-                $existing = Menu::withTrashed()->firstOrNew(['name' => $name]);
+                $existing = Menu::withTrashed()->firstOrNew(['nama' => $name]);
 
                 $existing->fill([
-                    'name' => $name,
-                    'price' => $price,
-                    'category' => $category,
+                    'nama' => $name,
+                    'harga' => $price,
+                    'kategori' => $category,
                 ]);
 
                 if ($existing->trashed()) {
-                    $existing->deleted_at = null;
+                    $existing->deletedAt = null;
                 }
 
                 $existing->save();

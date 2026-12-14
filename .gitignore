@@ -28,7 +28,7 @@ Thumbs.db
 /.mcp.json
 
 # Dokumen internal & tooling agen (tidak disertakan di repo)
-/dokumen
+/dokumen lama
 /AGENTS.md
 /.agents
 /.ai

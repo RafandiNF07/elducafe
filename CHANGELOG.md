@@ -37,7 +37,7 @@ pengujian backend tetap dipertahankan.
 ### Yang tidak berubah
 
 - Route dan nama komponen Inertia.
-- Nama props dan bentuk payload sesuai `KONTRAK_DATA.md`.
+- Nama props dan bentuk payload sesuai `dokumen lama/06-kontrak-dan-rencana/KONTRAK_DATA.md`.
 - Validasi server, `errors`, `flash`, dan `useForm`.
 - Fitur kontrak: `pay_now`, ubah nomor meja, alasan + audit status pembayaran,
   pagination, filter tanggal, dan soft delete menu.

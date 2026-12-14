@@ -2,8 +2,7 @@
 
 namespace App\Services;
 
-use App\Models\PaymentStatusHistory;
-use App\Models\Transaction;
+use App\Models\Transaksi;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -11,62 +10,57 @@ use Illuminate\Validation\ValidationException;
 class PaymentService
 {
     /**
-     * Change the payment status of a stored transaction and record the audit row.
+     * Change the payment status of a stored transaction.
      *
-     * The status update and its history row are written in the same database
-     * transaction so a failure can never leave only one of them behind.
+     * Struktur database tidak menyediakan tabel riwayat perubahan status,
+     * sehingga hanya kolom statusPembayaran pada tabel transaksi yang
+     * diperbarui. Parameter reason dan changedBy dipertahankan di lapisan
+     * request/controller sebagai bagian dari kontrak aplikasi lama, tetapi
+     * tidak disimpan ke tabel terpisah.
      */
-    public function updateStatus(Transaction $transaction, string $status, string $reason, int $changedBy): Transaction
+    public function updateStatus(Transaksi $transaksi, string $status, ?string $reason = null, ?int $changedBy = null): Transaksi
     {
         $this->assertValidStatus($status);
 
-        return DB::transaction(function () use ($transaction, $status, $reason, $changedBy): Transaction {
-            $locked = Transaction::query()
+        return DB::transaction(function () use ($transaksi, $status): Transaksi {
+            $locked = Transaksi::query()
                 ->lockForUpdate()
-                ->find($transaction->getKey());
+                ->find($transaksi->getKey());
 
             if ($locked === null) {
                 throw new ModelNotFoundException('Transaksi tidak ditemukan.');
             }
 
-            return $this->applyStatusChange($locked, $status, $reason, $changedBy);
+            return $this->applyStatusChange($locked, $status);
         });
     }
 
     /**
      * Apply a status change to a transaction that is already inside a DB transaction.
      *
-     * Used by OrderService when a customer pays immediately after ordering, so the
-     * order, its items, and the payment audit are committed or rolled back together.
+     * Used by OrderService when a customer pays immediately after ordering, so
+     * the order and its details are committed or rolled back together.
      */
-    public function applyStatusChange(Transaction $transaction, string $status, string $reason, int $changedBy): Transaction
+    public function applyStatusChange(Transaksi $transaksi, string $status, ?string $reason = null, ?int $changedBy = null): Transaksi
     {
         $this->assertValidStatus($status);
 
-        if ($transaction->payment_status === $status) {
+        if ($transaksi->statusPembayaran === $status) {
             throw ValidationException::withMessages([
-                'payment_status' => "Status pembayaran sudah {$status}.",
+                'statusPembayaran' => "Status pembayaran sudah {$status}.",
             ]);
         }
 
-        PaymentStatusHistory::create([
-            'transaction_id' => $transaction->id,
-            'from_status' => $transaction->payment_status,
-            'to_status' => $status,
-            'reason' => $reason,
-            'changed_by' => $changedBy,
-        ]);
+        $transaksi->perbaruiStatusPembayaran($status);
 
-        $transaction->update(['payment_status' => $status]);
-
-        return $transaction->fresh(['items', 'paymentStatusHistories.changedBy']);
+        return $transaksi->fresh(['detailTransaksi']);
     }
 
     private function assertValidStatus(string $status): void
     {
-        if (! in_array($status, [Transaction::STATUS_BELUM_LUNAS, Transaction::STATUS_LUNAS], true)) {
+        if (! in_array($status, [Transaksi::STATUS_BELUM_LUNAS, Transaksi::STATUS_LUNAS], true)) {
             throw ValidationException::withMessages([
-                'payment_status' => 'Status pembayaran tidak valid.',
+                'statusPembayaran' => 'Status pembayaran tidak valid.',
             ]);
         }
     }

@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\UpdatePaymentRequest;
-use App\Models\Transaction;
+use App\Models\Transaksi;
 use App\Services\PaymentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Validation\ValidationException;
@@ -23,12 +23,12 @@ class PaymentController extends Controller
     public function index(): Response
     {
         try {
-            $transactions = Transaction::query()
-                ->with(['items', 'creator', 'paymentStatusHistories.changedBy'])
-                ->latest('id')
+            $transactions = Transaksi::query()
+                ->with(['detailTransaksi.menu', 'akun'])
+                ->latest('tanggal')
                 ->limit(100)
                 ->get()
-                ->map(fn (Transaction $transaction) => $this->transactionProps($transaction));
+                ->map(fn (Transaksi $transaksi) => $this->transactionProps($transaksi));
         } catch (Throwable $exception) {
             report($exception);
 
@@ -46,16 +46,17 @@ class PaymentController extends Controller
     /**
      * Update the payment status of a stored transaction.
      */
-    public function update(UpdatePaymentRequest $request, Transaction $transaction): RedirectResponse
+    public function update(UpdatePaymentRequest $request, Transaksi $transaksi): RedirectResponse
     {
         $data = $request->validated();
+        $status = (string) ($data['statusPembayaran'] ?? $data['payment_status'] ?? '');
 
         try {
             $this->paymentService->updateStatus(
-                transaction: $transaction,
-                status: (string) $data['payment_status'],
-                reason: (string) $data['reason'],
-                changedBy: $request->user()->id,
+                transaksi: $transaksi,
+                status: $status,
+                reason: isset($data['reason']) ? (string) $data['reason'] : null,
+                changedBy: (int) $request->user()->getKey(),
             );
         } catch (ValidationException $exception) {
             throw $exception;
@@ -65,12 +66,12 @@ class PaymentController extends Controller
             return redirect()
                 ->route('payments.index')
                 ->withInput()
-                ->withErrors(['payment_status' => 'Status pembayaran tidak dapat diperbarui untuk sementara waktu…']);
+                ->withErrors(['statusPembayaran' => 'Status pembayaran tidak dapat diperbarui untuk sementara waktu…']);
         }
 
         return redirect()
             ->route('payments.index', status: 303)
-            ->with('success', "Status {$transaction->code} berhasil diperbarui menjadi {$data['payment_status']}.");
+            ->with('success', "Status {$transaksi->idTransaksi} berhasil diperbarui menjadi {$status}.");
     }
 
     /**
@@ -78,36 +79,44 @@ class PaymentController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function transactionProps(Transaction $transaction): array
+    private function transactionProps(Transaksi $transaksi): array
     {
         return [
-            'id' => $transaction->id,
-            'code' => $transaction->code,
-            'table_number' => $transaction->table_number,
-            'transaction_date' => $transaction->transaction_date->toDateString(),
-            'total_amount' => $transaction->total_amount,
-            'payment_status' => $transaction->payment_status,
-            'created_at' => $transaction->created_at?->toISOString(),
-            'creator' => $transaction->creator?->name,
-            'items' => $transaction->items->map(fn ($item) => [
-                'id' => $item->id,
-                'menu_name' => $item->menu_name,
-                'unit_price' => $item->unit_price,
-                'quantity' => $item->quantity,
-                'subtotal' => $item->subtotal,
+            'idTransaksi' => $transaksi->idTransaksi,
+            'id' => $transaksi->idTransaksi,
+            'idAkun' => $transaksi->idAkun,
+            'tanggal' => $transaksi->tanggal?->toISOString(),
+            'noMeja' => $transaksi->noMeja,
+            'totalHarga' => $transaksi->totalHarga,
+            'statusPembayaran' => $transaksi->statusPembayaran,
+            'code' => $transaksi->idTransaksi,
+            'table_number' => $transaksi->noMeja,
+            'transaction_date' => $transaksi->tanggal?->toDateString(),
+            'total_amount' => $transaksi->totalHarga,
+            'payment_status' => $transaksi->statusPembayaran,
+            'created_at' => $transaksi->tanggal?->toISOString(),
+            'creator' => $transaksi->akun?->username,
+            'detailTransaksi' => $transaksi->detailTransaksi->map(fn ($detail) => [
+                'idDetail' => $detail->idDetail,
+                'id' => $detail->idDetail,
+                'idTransaksi' => $detail->idTransaksi,
+                'idMenu' => $detail->idMenu,
+                'hargaSatuan' => $detail->hargaSatuan,
+                'jumlah' => $detail->jumlah,
+                'subtotal' => $detail->subtotal,
+                'menu_name' => $detail->menu?->nama,
+                'nama' => $detail->menu?->nama,
+                'unit_price' => $detail->hargaSatuan,
+                'quantity' => $detail->jumlah,
             ])->all(),
-            'histories' => $transaction->paymentStatusHistories
-                ->sortByDesc('id')
-                ->values()
-                ->map(fn ($history) => [
-                    'id' => $history->id,
-                    'from_status' => $history->from_status,
-                    'to_status' => $history->to_status,
-                    'reason' => $history->reason,
-                    'changed_by' => $history->changedBy?->name,
-                    'created_at' => $history->created_at?->toISOString(),
-                ])
-                ->all(),
+            'items' => $transaksi->detailTransaksi->map(fn ($detail) => [
+                'id' => $detail->idDetail,
+                'menu_name' => $detail->menu?->nama,
+                'unit_price' => $detail->hargaSatuan,
+                'quantity' => $detail->jumlah,
+                'subtotal' => $detail->subtotal,
+            ])->all(),
+            'histories' => [],
         ];
     }
 }

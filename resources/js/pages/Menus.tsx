@@ -1,21 +1,10 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { Image as ImageIcon, Plus, Search } from 'lucide-react';
+import { Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import AppShell from '../components/AppShell';
 import FlashToast from '../components/FlashToast';
-import type { SharedProps } from '../types';
-
-interface MenuItem {
-    id: number;
-    name: string;
-    price: number;
-    category: string;
-    description: string | null;
-    image_path: string | null;
-    image_url: string | null;
-    created_at: string | null;
-    updated_at: string | null;
-}
+import { formatRupiah } from '../money';
+import type { MenuItem, SharedProps } from '../types';
 
 interface MenusProps extends SharedProps {
     menus: MenuItem[];
@@ -27,42 +16,33 @@ const categoryEmoji: Record<string, string> = {
     Minuman: '🥤',
 };
 
-const formatRupiah = (value: number): string =>
-    `Rp${new Intl.NumberFormat('id-ID').format(value)}`;
-
 export default function Menus({ auth, flash, errors, menus, editing }: MenusProps) {
     const [modal, setModal] = useState<'create' | 'edit' | null>(editing ? 'edit' : null);
     const [menuBeingEdited, setMenuBeingEdited] = useState<MenuItem | null>(editing ?? null);
     const [menuToDelete, setMenuToDelete] = useState<MenuItem | null>(null);
     const [search, setSearch] = useState('');
     const [categoryFilter, setCategoryFilter] = useState<'Semua' | 'Makanan' | 'Minuman'>('Semua');
-    const [imagePreview, setImagePreview] = useState<string | null>(editing?.image_url ?? null);
 
     const filteredMenus = menus.filter((menu) => {
-        const matchesCategory = categoryFilter === 'Semua' || menu.category === categoryFilter;
-        const matchesSearch = menu.name.toLowerCase().includes(search.trim().toLowerCase());
+        const matchesCategory = categoryFilter === 'Semua' || menu.kategori === categoryFilter;
+        const matchesSearch = menu.nama.toLowerCase().includes(search.trim().toLowerCase());
 
         return matchesCategory && matchesSearch;
     });
 
     const form = useForm({
-        name: editing?.name ?? '',
-        price: editing ? String(editing.price) : '',
-        category: editing?.category ?? 'Makanan',
-        description: editing?.description ?? '',
-        image: null as File | null,
+        nama: editing?.nama ?? '',
+        harga: editing?.harga ?? '',
+        kategori: editing?.kategori ?? 'Makanan',
     });
 
     const openCreate = () => {
         setMenuBeingEdited(null);
         setModal('create');
-        setImagePreview(null);
         form.setData({
-            name: '',
-            price: '',
-            category: 'Makanan',
-            description: '',
-            image: null,
+            nama: '',
+            harga: '',
+            kategori: 'Makanan',
         });
         form.clearErrors();
     };
@@ -70,31 +50,12 @@ export default function Menus({ auth, flash, errors, menus, editing }: MenusProp
     const openEdit = (menu: MenuItem) => {
         setMenuBeingEdited(menu);
         setModal('edit');
-        setImagePreview(menu.image_url);
         form.setData({
-            name: menu.name,
-            price: String(menu.price),
-            category: menu.category,
-            description: menu.description ?? '',
-            image: null,
+            nama: menu.nama,
+            harga: menu.harga,
+            kategori: menu.kategori,
         });
         form.clearErrors();
-    };
-
-    const handleImageChange = (file: File | null) => {
-        form.setData('image', file);
-
-        if (!file) {
-            setImagePreview(null);
-
-            return;
-        }
-
-        const reader = new FileReader();
-        reader.onload = (event) => {
-            setImagePreview(typeof event.target?.result === 'string' ? event.target.result : null);
-        };
-        reader.readAsDataURL(file);
     };
 
     const closeModal = () => {
@@ -110,7 +71,7 @@ export default function Menus({ auth, flash, errors, menus, editing }: MenusProp
 
     const submitCreate = () => {
         if (modal === 'edit' && menuBeingEdited) {
-            form.put(`/menus/${menuBeingEdited.id}`, {
+            form.put(`/menus/${menuBeingEdited.idMenu}`, {
                 preserveState: true,
                 onSuccess: () => {
                     setModal(null);
@@ -131,7 +92,7 @@ export default function Menus({ auth, flash, errors, menus, editing }: MenusProp
 
     const submitDelete = () => {
         if (menuToDelete) {
-            router.delete(`/menus/${menuToDelete.id}`, {
+            router.delete(`/menus/${menuToDelete.idMenu}`, {
                 preserveState: true,
                 onSuccess: () => {
                     setMenuToDelete(null);
@@ -153,7 +114,8 @@ export default function Menus({ auth, flash, errors, menus, editing }: MenusProp
                                     Kelola Data Menu
                                 </h1>
                                 <p style={{ fontSize: 13, color: 'var(--gray-500)' }}>
-                                    Tambah, ubah, atau hapus menu makanan dan minuman yang tampil di halaman kasir.
+                                    Tambah, ubah, atau hapus menu makanan dan minuman yang tampil di
+                                    halaman kasir.
                                 </p>
                             </div>
                             <button type="button" className="btn-tambah" onClick={openCreate}>
@@ -204,7 +166,10 @@ export default function Menus({ auth, flash, errors, menus, editing }: MenusProp
                             {menus.length === 0 ? (
                                 <div className="empty-state">
                                     <div className="empty-icon">🍽️</div>
-                                    <p>Belum ada menu. Klik tombol "Tambah Menu" untuk membuat menu pertama.</p>
+                                    <p>
+                                        Belum ada menu. Klik tombol "Tambah Menu" untuk membuat menu
+                                        pertama.
+                                    </p>
                                 </div>
                             ) : filteredMenus.length === 0 ? (
                                 <div className="empty-state">
@@ -224,47 +189,38 @@ export default function Menus({ auth, flash, errors, menus, editing }: MenusProp
                                         </thead>
                                         <tbody>
                                             {filteredMenus.map((menu) => (
-                                                <tr key={menu.id}>
+                                                <tr key={menu.idMenu}>
                                                     <td>
-                                                        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                                                            {menu.image_url ? (
-                                                                <img
-                                                                    src={menu.image_url}
-                                                                    alt={`Foto ${menu.name}`}
-                                                                    className="menu-table-thumb"
-                                                                />
-                                                            ) : (
-                                                                <div className="menu-table-thumb">
-                                                                    {categoryEmoji[menu.category] ?? '🍽️'}
-                                                                </div>
-                                                            )}
+                                                        <div
+                                                            style={{
+                                                                display: 'flex',
+                                                                alignItems: 'center',
+                                                                gap: 12,
+                                                            }}
+                                                        >
+                                                            <div className="menu-table-thumb">
+                                                                {categoryEmoji[menu.kategori] ??
+                                                                    '🍽️'}
+                                                            </div>
                                                             <div>
-                                                                <div className="menu-name-cell">{menu.name}</div>
-                                                                {menu.description && (
-                                                                    <div
-                                                                        style={{
-                                                                            fontSize: 11.5,
-                                                                            color: 'var(--gray-500)',
-                                                                            marginTop: 2,
-                                                                            maxWidth: 260,
-                                                                        }}
-                                                                    >
-                                                                        {menu.description}
-                                                                    </div>
-                                                                )}
+                                                                <div className="menu-name-cell">
+                                                                    {menu.nama}
+                                                                </div>
                                                             </div>
                                                         </div>
                                                     </td>
                                                     <td>
                                                         <span
                                                             className={`cat-badge ${
-                                                                menu.category === 'Minuman' ? 'minuman' : ''
+                                                                menu.kategori === 'Minuman'
+                                                                    ? 'minuman'
+                                                                    : ''
                                                             }`}
                                                         >
-                                                            {menu.category}
+                                                            {menu.kategori}
                                                         </span>
                                                     </td>
-                                                    <td>{formatRupiah(menu.price)}</td>
+                                                    <td>{formatRupiah(menu.harga)}</td>
                                                     <td>
                                                         <button
                                                             type="button"
@@ -293,9 +249,16 @@ export default function Menus({ auth, flash, errors, menus, editing }: MenusProp
             )}
 
             {modal !== null && (
-                <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="menu-modal-title">
+                <div
+                    className="modal-overlay"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="menu-modal-title"
+                >
                     <div className="modal" style={{ maxHeight: '90vh', overflowY: 'auto' }}>
-                        <h3 id="menu-modal-title">{modal === 'create' ? 'Tambah Menu' : 'Ubah Menu'}</h3>
+                        <h3 id="menu-modal-title">
+                            {modal === 'create' ? 'Tambah Menu' : 'Ubah Menu'}
+                        </h3>
 
                         <form
                             onSubmit={(event) => {
@@ -307,122 +270,65 @@ export default function Menus({ auth, flash, errors, menus, editing }: MenusProp
                                 <label htmlFor="menu-name">Nama Menu</label>
                                 <input
                                     id="menu-name"
-                                    name="name"
+                                    name="nama"
                                     type="text"
                                     required
                                     autoFocus
                                     maxLength={100}
                                     autoComplete="off"
-                                    value={form.data.name}
-                                    onChange={(event) => form.setData('name', event.target.value)}
+                                    value={form.data.nama}
+                                    onChange={(event) => form.setData('nama', event.target.value)}
                                     placeholder="Contoh: Nasi Goreng Spesial"
                                 />
-                                {errors.name && <p className="field-error">{errors.name}</p>}
-                            </div>
-
-                            <div className="form-group">
-                                <label htmlFor="menu-description">Deskripsi Menu</label>
-                                <textarea
-                                    id="menu-description"
-                                    name="description"
-                                    maxLength={500}
-                                    rows={2}
-                                    value={form.data.description}
-                                    onChange={(event) => form.setData('description', event.target.value)}
-                                    placeholder="Deskripsi singkat produk, bahan, atau rasa..."
-                                />
-                                {errors.description && <p className="field-error">{errors.description}</p>}
+                                {errors.nama && <p className="field-error">{errors.nama}</p>}
                             </div>
 
                             <div className="form-group">
                                 <label htmlFor="menu-category">Kategori</label>
                                 <select
                                     id="menu-category"
-                                    name="category"
+                                    name="kategori"
                                     required
-                                    value={form.data.category}
-                                    onChange={(event) => form.setData('category', event.target.value)}
+                                    value={form.data.kategori}
+                                    onChange={(event) =>
+                                        form.setData(
+                                            'kategori',
+                                            event.target.value as 'Makanan' | 'Minuman',
+                                        )
+                                    }
                                 >
                                     <option value="Makanan">Makanan</option>
                                     <option value="Minuman">Minuman</option>
                                 </select>
-                                {errors.category && <p className="field-error">{errors.category}</p>}
+                                {errors.kategori && (
+                                    <p className="field-error">{errors.kategori}</p>
+                                )}
                             </div>
 
                             <div className="form-group">
                                 <label htmlFor="menu-price">Harga (Rp)</label>
                                 <input
                                     id="menu-price"
-                                    name="price"
+                                    name="harga"
                                     type="number"
                                     min={1}
                                     required
-                                    value={form.data.price}
-                                    onChange={(event) => form.setData('price', event.target.value)}
+                                    value={form.data.harga}
+                                    onChange={(event) => form.setData('harga', event.target.value)}
                                     placeholder="Contoh: 15000"
                                 />
-                                {errors.price && <p className="field-error">{errors.price}</p>}
-                            </div>
-
-                            <div className="form-group">
-                                <label>Foto Menu</label>
-                                <label className="menu-img-upload-box" htmlFor="menu-image-input">
-                                    <input
-                                        id="menu-image-input"
-                                        name="image"
-                                        type="file"
-                                        accept=".jpg,.jpeg,.png,.webp"
-                                        style={{ display: 'none' }}
-                                        onChange={(event) => {
-                                            const file = event.target.files?.[0];
-                                            handleImageChange(file ?? null);
-                                        }}
-                                    />
-                                    {imagePreview ? (
-                                        <div>
-                                            <img
-                                                src={imagePreview}
-                                                alt="Pratinjau menu"
-                                                className="menu-img-preview-thumb"
-                                            />
-                                            <div
-                                                style={{
-                                                    fontSize: 11,
-                                                    color: 'var(--blue)',
-                                                    fontWeight: 600,
-                                                    marginTop: 6,
-                                                }}
-                                            >
-                                                Klik untuk ganti foto
-                                            </div>
-                                        </div>
-                                    ) : (
-                                        <div>
-                                            <ImageIcon size={28} color="#94A3B8" style={{ margin: '0 auto' }} />
-                                            <div
-                                                style={{
-                                                    fontSize: 12,
-                                                    color: '#64748B',
-                                                    fontWeight: 600,
-                                                    marginTop: 4,
-                                                }}
-                                            >
-                                                Klik untuk upload foto
-                                            </div>
-                                            <div style={{ fontSize: 11, color: '#94A3B8' }}>
-                                                PNG, JPG, atau WEBP. Maks. 2 MB.
-                                            </div>
-                                        </div>
-                                    )}
-                                </label>
-                                {errors.image && <p className="field-error">{errors.image}</p>}
+                                {errors.harga && <p className="field-error">{errors.harga}</p>}
                             </div>
 
                             <div className="modal-actions">
                                 <button type="button" className="btn-cancel" onClick={closeModal}>
                                     Batal
                                 </button>
-                                <button type="submit" className="btn-save" disabled={form.processing}>
+                                <button
+                                    type="submit"
+                                    className="btn-save"
+                                    disabled={form.processing}
+                                >
                                     {form.processing ? 'Menyimpan…' : 'Simpan'}
                                 </button>
                             </div>
@@ -432,11 +338,16 @@ export default function Menus({ auth, flash, errors, menus, editing }: MenusProp
             )}
 
             {menuToDelete && (
-                <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+                <div
+                    className="modal-overlay"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="delete-modal-title"
+                >
                     <div className="modal confirm-modal">
                         <h3 id="delete-modal-title">Konfirmasi Hapus</h3>
                         <p style={{ fontSize: 14, color: 'var(--gray-600)', marginBottom: 24 }}>
-                            Apakah Anda yakin ingin menghapus menu "{menuToDelete.name}"?
+                            Apakah Anda yakin ingin menghapus menu "{menuToDelete.nama}"?
                         </p>
                         <div className="modal-actions">
                             <button

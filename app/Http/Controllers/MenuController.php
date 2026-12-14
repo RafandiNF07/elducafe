@@ -6,7 +6,6 @@ use App\Http\Requests\StoreMenuRequest;
 use App\Http\Requests\UpdateMenuRequest;
 use App\Models\Menu;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -17,10 +16,7 @@ class MenuController extends Controller
      */
     public function index(): Response
     {
-        $menus = Menu::query()
-            ->orderBy('category')
-            ->orderBy('name')
-            ->get()
+        $menus = Menu::ambilSemuaMenu()
             ->map(fn (Menu $menu) => $this->menuProps($menu));
 
         return Inertia::render('Menus', [
@@ -33,10 +29,7 @@ class MenuController extends Controller
      */
     public function edit(Menu $menu): Response
     {
-        $menus = Menu::query()
-            ->orderBy('category')
-            ->orderBy('name')
-            ->get()
+        $menus = Menu::ambilSemuaMenu()
             ->map(fn (Menu $m) => $this->menuProps($m));
 
         return Inertia::render('Menus', [
@@ -52,14 +45,11 @@ class MenuController extends Controller
     {
         $data = $request->validated();
 
-        $imagePath = null;
-        if ($request->hasFile('image')) {
-            $imagePath = $request->file('image')->store('menu-images', 'menu_image');
-        }
-
-        Menu::create(array_merge($data, [
-            'image_path' => $imagePath,
-        ]));
+        Menu::create([
+            'nama' => $data['nama'],
+            'harga' => $data['harga'],
+            'kategori' => $data['kategori'],
+        ]);
 
         return redirect()
             ->route('menus.index', status: 303)
@@ -73,20 +63,11 @@ class MenuController extends Controller
     {
         $data = $request->validated();
 
-        if ($request->hasFile('image')) {
-            // Delete old image if exists
-            if ($menu->image_path !== null) {
-                try {
-                    Storage::disk('menu_image')->delete($menu->image_path);
-                } catch (\Throwable) {
-                    // Ignore delete failures; file may already be gone
-                }
-            }
-
-            $data['image_path'] = $request->file('image')->store('menu-images', 'menu_image');
-        }
-
-        $menu->update($data);
+        $menu->update([
+            'nama' => $data['nama'],
+            'harga' => $data['harga'],
+            'kategori' => $data['kategori'],
+        ]);
 
         return redirect()
             ->route('menus.index', status: 303)
@@ -106,15 +87,6 @@ class MenuController extends Controller
 
         $menu->delete();
 
-        // Optionally delete image file on soft delete
-        if ($menu->image_path !== null) {
-            try {
-                Storage::disk('menu_image')->delete($menu->image_path);
-            } catch (\Throwable) {
-                // Ignore delete failures
-            }
-        }
-
         return redirect()
             ->route('menus.index', status: 303)
             ->with('success', 'Menu berhasil dihapus.');
@@ -123,20 +95,23 @@ class MenuController extends Controller
     /**
      * Map menu model to props for Inertia.
      *
+     * Prop lama (id/name/price/category) dipertahankan sebagai alias agar
+     * kontrak frontend yang sudah ada tetap bekerja, sedangkan prop baru
+     * memakai nama struktur database.
+     *
      * @return array<string, mixed>
      */
     private function menuProps(Menu $menu): array
     {
         return [
-            'id' => $menu->id,
-            'name' => $menu->name,
-            'price' => $menu->price,
-            'category' => $menu->category,
-            'description' => $menu->description,
-            'image_path' => $menu->image_path,
-            'image_url' => $menu->imageUrl(),
-            'created_at' => $menu->created_at?->toISOString(),
-            'updated_at' => $menu->updated_at?->toISOString(),
+            'idMenu' => $menu->idMenu,
+            'id' => $menu->idMenu,
+            'nama' => $menu->nama,
+            'name' => $menu->nama,
+            'harga' => $menu->harga,
+            'price' => $menu->harga,
+            'kategori' => $menu->kategori,
+            'category' => $menu->kategori,
         ];
     }
 }

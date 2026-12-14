@@ -1,22 +1,25 @@
 <?php
 
+use App\Models\Akun;
+use App\Models\DetailTransaksi;
 use App\Models\Menu;
-use App\Models\PaymentStatusHistory;
-use App\Models\Transaction;
-use App\Models\TransactionItem;
-use App\Models\User;
+use App\Models\Transaksi;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 it('membuat tabel inti tanpa tabel framework yang tidak dipakai', function () {
-    expect(Schema::hasTable('users'))->toBeTrue()
-        ->and(Schema::hasTable('menus'))->toBeTrue()
-        ->and(Schema::hasTable('transactions'))->toBeTrue()
-        ->and(Schema::hasTable('transaction_items'))->toBeTrue()
-        ->and(Schema::hasTable('payment_status_histories'))->toBeTrue()
+    expect(Schema::hasTable('akun'))->toBeTrue()
+        ->and(Schema::hasTable('menu'))->toBeTrue()
+        ->and(Schema::hasTable('transaksi'))->toBeTrue()
+        ->and(Schema::hasTable('detailtransaksi'))->toBeTrue()
         ->and(Schema::hasTable('cache'))->toBeTrue()
         ->and(Schema::hasTable('cache_locks'))->toBeTrue()
+        ->and(Schema::hasTable('users'))->toBeFalse()
+        ->and(Schema::hasTable('menus'))->toBeFalse()
+        ->and(Schema::hasTable('transactions'))->toBeFalse()
+        ->and(Schema::hasTable('transaction_items'))->toBeFalse()
+        ->and(Schema::hasTable('payment_status_histories'))->toBeFalse()
         ->and(Schema::hasTable('sessions'))->toBeFalse()
         ->and(Schema::hasTable('password_reset_tokens'))->toBeFalse()
         ->and(Schema::hasTable('jobs'))->toBeFalse()
@@ -24,115 +27,103 @@ it('membuat tabel inti tanpa tabel framework yang tidak dipakai', function () {
         ->and(Schema::hasTable('failed_jobs'))->toBeFalse();
 });
 
-it('menolak role pengguna di luar owner dan pegawai', function () {
-    expect(fn () => DB::table('users')->insert([
-        'name' => 'Admin',
+it('menolak peran akun di luar Owner dan Pegawai', function () {
+    expect(fn () => DB::table('akun')->insert([
         'username' => 'admin',
         'password' => 'rahasia',
-        'role' => 'admin',
-        'created_at' => now(),
-        'updated_at' => now(),
+        'peran' => 'admin',
     ]))->toThrow(QueryException::class);
 });
 
-it('menolak harga menu nol atau negatif', function (int $price) {
-    expect(fn () => DB::table('menus')->insert([
-        'name' => 'Menu Uji',
-        'price' => $price,
-        'category' => Menu::CATEGORY_MAKANAN,
-        'created_at' => now(),
-        'updated_at' => now(),
+it('menolak harga menu nol atau negatif', function (int $harga) {
+    expect(fn () => DB::table('menu')->insert([
+        'nama' => 'Menu Uji',
+        'harga' => $harga,
+        'kategori' => Menu::KATEGORI_MAKANAN,
     ]))->toThrow(QueryException::class);
 })->with([0, -1]);
 
 it('menolak kategori menu di luar Makanan dan Minuman', function () {
-    expect(fn () => DB::table('menus')->insert([
-        'name' => 'Menu Uji',
-        'price' => 15000,
-        'category' => 'Lainnya',
-        'created_at' => now(),
-        'updated_at' => now(),
+    expect(fn () => DB::table('menu')->insert([
+        'nama' => 'Menu Uji',
+        'harga' => 15000,
+        'kategori' => 'Lainnya',
     ]))->toThrow(QueryException::class);
 });
 
 it('menolak nama menu aktif yang duplikat', function () {
-    Menu::factory()->create(['name' => 'Nasi Goreng']);
+    Menu::factory()->create(['nama' => 'Nasi Goreng']);
 
-    expect(fn () => Menu::factory()->create(['name' => 'Nasi Goreng']))
+    expect(fn () => Menu::factory()->create(['nama' => 'Nasi Goreng']))
         ->toThrow(QueryException::class);
 });
 
 it('mengizinkan nama menu dipakai lagi setelah soft delete', function () {
-    $menu = Menu::factory()->create(['name' => 'Nasi Goreng']);
+    $menu = Menu::factory()->create(['nama' => 'Nasi Goreng']);
     $menu->delete();
 
-    $replacement = Menu::factory()->create(['name' => 'Nasi Goreng']);
+    $replacement = Menu::factory()->create(['nama' => 'Nasi Goreng']);
 
     expect($replacement->exists)->toBeTrue()
-        ->and(Menu::withTrashed()->where('name', 'Nasi Goreng')->count())->toBe(2);
+        ->and(Menu::withTrashed()->where('nama', 'Nasi Goreng')->count())->toBe(2);
 });
 
-it('menolak nomor meja nol atau negatif', function (int $tableNumber) {
-    $user = User::factory()->pegawai()->create();
+it('menolak nomor meja nol atau negatif', function (int $noMeja) {
+    $akun = Akun::factory()->pegawai()->create();
 
-    expect(fn () => Transaction::factory()->create([
-        'table_number' => $tableNumber,
-        'created_by' => $user->id,
+    expect(fn () => Transaksi::factory()->create([
+        'noMeja' => $noMeja,
+        'idAkun' => $akun->idAkun,
     ]))->toThrow(QueryException::class);
 })->with([0, -1]);
 
 it('menolak status pembayaran di luar Belum Lunas dan Lunas', function () {
-    $user = User::factory()->pegawai()->create();
+    $akun = Akun::factory()->pegawai()->create();
 
-    expect(fn () => Transaction::factory()->create([
-        'payment_status' => 'Batal',
-        'created_by' => $user->id,
+    expect(fn () => Transaksi::factory()->create([
+        'statusPembayaran' => 'Batal',
+        'idAkun' => $akun->idAkun,
     ]))->toThrow(QueryException::class);
 });
 
-it('menolak riwayat perubahan status ke status yang sama', function () {
-    expect(fn () => PaymentStatusHistory::factory()->create([
-        'from_status' => Transaction::STATUS_LUNAS,
-        'to_status' => Transaction::STATUS_LUNAS,
-    ]))->toThrow(QueryException::class);
-});
+it('menerima status pembayaran Belum Lunas dan Lunas', function (string $status) {
+    $akun = Akun::factory()->pegawai()->create();
 
-it('menolak riwayat perubahan dengan status tidak dikenal', function () {
-    expect(fn () => PaymentStatusHistory::factory()->create([
-        'to_status' => 'Batal',
-    ]))->toThrow(QueryException::class);
-});
+    $transaksi = Transaksi::factory()->create([
+        'statusPembayaran' => $status,
+        'idAkun' => $akun->idAkun,
+    ]);
 
-it('menolak alasan audit yang kurang dari lima karakter', function () {
-    expect(fn () => PaymentStatusHistory::factory()->create([
-        'reason' => 'ok',
-    ]))->toThrow(QueryException::class);
-});
+    $this->assertDatabaseHas('transaksi', [
+        'idTransaksi' => $transaksi->idTransaksi,
+        'statusPembayaran' => $status,
+    ]);
+})->with([Transaksi::STATUS_BELUM_LUNAS, Transaksi::STATUS_LUNAS]);
 
-it('menolak jumlah item nol atau negatif', function (int $quantity) {
-    $menu = Menu::factory()->create(['price' => 15000]);
-    $transaction = Transaction::factory()->create();
+it('menolak jumlah item nol atau negatif', function (int $jumlah) {
+    $menu = Menu::factory()->create(['harga' => 15000]);
+    $transaksi = Transaksi::factory()->create();
 
-    expect(fn () => TransactionItem::factory()->forMenu($menu, $quantity)->create([
-        'transaction_id' => $transaction->id,
+    expect(fn () => DetailTransaksi::factory()->forMenu($menu, $jumlah)->create([
+        'idTransaksi' => $transaksi->idTransaksi,
     ]))->toThrow(QueryException::class);
 })->with([0, -1]);
 
 it('menolak subtotal yang tidak sama dengan harga satuan kali jumlah', function () {
-    $menu = Menu::factory()->create(['price' => 15000]);
-    $transaction = Transaction::factory()->create();
+    $menu = Menu::factory()->create(['harga' => 15000]);
+    $transaksi = Transaksi::factory()->create();
 
-    expect(fn () => TransactionItem::factory()->forMenu($menu, 2)->create([
-        'transaction_id' => $transaction->id,
+    expect(fn () => DetailTransaksi::factory()->forMenu($menu, 2)->create([
+        'idTransaksi' => $transaksi->idTransaksi,
         'subtotal' => 1,
     ]))->toThrow(QueryException::class);
 });
 
 it('menolak penghapusan permanen menu yang dipakai transaksi', function () {
     $menu = Menu::factory()->create();
-    $transaction = Transaction::factory()->create();
-    TransactionItem::factory()->forMenu($menu)->create([
-        'transaction_id' => $transaction->id,
+    $transaksi = Transaksi::factory()->create();
+    DetailTransaksi::factory()->forMenu($menu)->create([
+        'idTransaksi' => $transaksi->idTransaksi,
     ]);
 
     expect(fn () => $menu->forceDelete())->toThrow(QueryException::class);
@@ -140,21 +131,21 @@ it('menolak penghapusan permanen menu yang dipakai transaksi', function () {
 
 it('menghapus item saat transaksi dihapus', function () {
     $menu = Menu::factory()->create();
-    $transaction = Transaction::factory()->create();
-    $item = TransactionItem::factory()->forMenu($menu)->create([
-        'transaction_id' => $transaction->id,
+    $transaksi = Transaksi::factory()->create();
+    $detail = DetailTransaksi::factory()->forMenu($menu)->create([
+        'idTransaksi' => $transaksi->idTransaksi,
     ]);
 
-    $transaction->delete();
+    $transaksi->delete();
 
-    expect(TransactionItem::find($item->id))->toBeNull();
+    expect(DetailTransaksi::find($detail->idDetail))->toBeNull();
 });
 
-it('menolak penghapusan pengguna yang membuat transaksi', function () {
-    $user = User::factory()->pegawai()->create();
-    Transaction::factory()->create(['created_by' => $user->id]);
+it('menolak penghapusan akun yang membuat transaksi', function () {
+    $akun = Akun::factory()->pegawai()->create();
+    Transaksi::factory()->create(['idAkun' => $akun->idAkun]);
 
-    expect(fn () => $user->delete())->toThrow(QueryException::class);
+    expect(fn () => $akun->delete())->toThrow(QueryException::class);
 });
 
 it('menghasilkan kode transaksi berbeda dengan format TRX dan digit', function () {
@@ -171,15 +162,15 @@ it('menghasilkan kode transaksi berbeda dengan format TRX dan digit', function (
 });
 
 it('menolak kode transaksi duplikat', function () {
-    $user = User::factory()->pegawai()->create();
-    Transaction::factory()->create([
-        'code' => 'TRXDUPLIKAT',
-        'created_by' => $user->id,
+    $akun = Akun::factory()->pegawai()->create();
+    Transaksi::factory()->create([
+        'idTransaksi' => 'TRXDUP',
+        'idAkun' => $akun->idAkun,
     ]);
 
-    expect(fn () => Transaction::factory()->create([
-        'code' => 'TRXDUPLIKAT',
-        'created_by' => $user->id,
+    expect(fn () => Transaksi::factory()->create([
+        'idTransaksi' => 'TRXDUP',
+        'idAkun' => $akun->idAkun,
     ]))->toThrow(QueryException::class);
 });
 
@@ -190,11 +181,11 @@ it('tetap menghasilkan kode unik setelah urutan melewati 999', function () {
     DB::statement("SELECT setval('transaction_code_seq', 999, false)");
 
     try {
-        $first = Transaction::factory()->create();
-        $second = Transaction::factory()->create();
+        $first = Transaksi::factory()->create();
+        $second = Transaksi::factory()->create();
 
-        expect($first->code)->toBe('TRX999')
-            ->and($second->code)->toBe('TRX1000');
+        expect($first->idTransaksi)->toBe('TRX999')
+            ->and($second->idTransaksi)->toBe('TRX1000');
     } finally {
         DB::statement(sprintf(
             "SELECT setval('transaction_code_seq', %d, %s)",
@@ -204,11 +195,11 @@ it('tetap menghasilkan kode unik setelah urutan melewati 999', function () {
     }
 });
 
-it('membuat akun owner dan pegawai dengan role yang benar', function () {
+it('membuat akun owner dan pegawai dengan peran yang benar', function () {
     $this->seed();
 
-    expect(User::where('username', 'owner')->value('role'))->toBe(User::ROLE_OWNER)
-        ->and(User::where('username', 'pegawai')->value('role'))->toBe(User::ROLE_PEGAWAI);
+    expect(Akun::where('username', 'owner')->value('peran'))->toBe(Akun::PERAN_OWNER)
+        ->and(Akun::where('username', 'pegawai')->value('peran'))->toBe(Akun::PERAN_PEGAWAI);
 });
 
 it('membuat daftar menu contoh dari foto menu', function () {
@@ -216,20 +207,20 @@ it('membuat daftar menu contoh dari foto menu', function () {
 
     expect(Menu::count())->toBe(63);
 
-    $this->assertDatabaseHas('menus', [
-        'name' => 'Ayam Penyet',
-        'price' => 15000,
-        'category' => Menu::CATEGORY_MAKANAN,
+    $this->assertDatabaseHas('menu', [
+        'nama' => 'Ayam Penyet',
+        'harga' => '15000.00',
+        'kategori' => Menu::KATEGORI_MAKANAN,
     ]);
-    $this->assertDatabaseHas('menus', [
-        'name' => 'Kopi Gula Aren',
-        'price' => 18000,
-        'category' => Menu::CATEGORY_MINUMAN,
+    $this->assertDatabaseHas('menu', [
+        'nama' => 'Kopi Gula Aren',
+        'harga' => '18000.00',
+        'kategori' => Menu::KATEGORI_MINUMAN,
     ]);
-    $this->assertDatabaseHas('menus', [
-        'name' => 'Juice Jeruk',
-        'price' => 10000,
-        'category' => Menu::CATEGORY_MINUMAN,
+    $this->assertDatabaseHas('menu', [
+        'nama' => 'Juice Jeruk',
+        'harga' => '10000.00',
+        'kategori' => Menu::KATEGORI_MINUMAN,
     ]);
 });
 
@@ -237,35 +228,35 @@ it('tidak menggandakan data saat seeder dijalankan ulang', function () {
     $this->seed();
     $this->seed();
 
-    expect(User::count())->toBe(2)
+    expect(Akun::count())->toBe(2)
         ->and(Menu::count())->toBe(63);
 });
 
 it('memulihkan menu contoh yang sudah dihapus saat seeder dijalankan ulang', function () {
     $this->seed();
 
-    Menu::where('name', 'Ayam Penyet')->firstOrFail()->delete();
+    Menu::where('nama', 'Ayam Penyet')->firstOrFail()->delete();
 
     $this->seed();
 
-    expect(Menu::where('name', 'Ayam Penyet')->count())->toBe(1)
-        ->and(Menu::withTrashed()->where('name', 'Ayam Penyet')->count())->toBe(1);
+    expect(Menu::where('nama', 'Ayam Penyet')->count())->toBe(1)
+        ->and(Menu::withTrashed()->where('nama', 'Ayam Penyet')->count())->toBe(1);
 });
 
 it('membuat kode transaksi otomatis saat transaksi disimpan', function () {
-    $transaction = Transaction::factory()->create();
+    $transaksi = Transaksi::factory()->create();
 
-    expect($transaction->code)->toMatch('/^TRX\d+$/');
+    expect($transaksi->idTransaksi)->toMatch('/^TRX\d+$/');
 });
 
 it('tidak memakai sequence saat transaksi hanya dibuat di memori', function () {
     $before = DB::selectOne('SELECT last_value, is_called FROM transaction_code_seq');
 
-    $transaction = Transaction::factory()->make();
+    $transaksi = Transaksi::factory()->make();
 
     $after = DB::selectOne('SELECT last_value, is_called FROM transaction_code_seq');
 
-    expect($transaction->code)->toBeNull()
+    expect($transaksi->idTransaksi)->toBeNull()
         ->and($after->last_value)->toBe($before->last_value)
         ->and($after->is_called)->toBe($before->is_called);
 });

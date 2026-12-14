@@ -12,24 +12,20 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('transactions', function (Blueprint $table) {
-            $table->id();
-            $table->string('code', 20)->unique();
-            $table->integer('table_number');
-            $table->date('transaction_date');
-            $table->bigInteger('total_amount');
-            $table->string('payment_status', 20)->default('Belum Lunas');
-            $table->foreignId('created_by')->constrained('users')->restrictOnDelete();
-            $table->timestampsTz();
+        Schema::create('transaksi', function (Blueprint $table) {
+            $table->string('idTransaksi', 10)->primary();
+            $table->integer('idAkun');
+            $table->foreign('idAkun')->references('idAkun')->on('akun')->restrictOnDelete();
+            $table->timestamp('tanggal')->useCurrent();
+            $table->integer('noMeja');
+            $table->decimal('totalHarga', 12, 2)->default(0.00);
+            $table->string('statusPembayaran', 15)->default('Belum Lunas');
 
-            $table->index(['transaction_date', 'payment_status'], 'transactions_date_status_idx');
-            $table->index('created_by', 'transactions_created_by_idx');
+            $table->index('idAkun', 'transaksi_id_akun_idx');
         });
 
-        DB::statement('ALTER TABLE transactions ADD CONSTRAINT transactions_table_number_positive CHECK (table_number > 0)');
-        DB::statement('ALTER TABLE transactions ADD CONSTRAINT transactions_total_positive CHECK (total_amount > 0)');
-        DB::statement("ALTER TABLE transactions ADD CONSTRAINT transactions_payment_status_check CHECK (payment_status IN ('Belum Lunas', 'Lunas'))");
-        DB::statement("ALTER TABLE transactions ALTER COLUMN transaction_date SET DEFAULT ((now() AT TIME ZONE 'Asia/Jakarta')::date)");
+        DB::statement('ALTER TABLE transaksi ADD CONSTRAINT transaksi_no_meja_positive CHECK ("noMeja" > 0)');
+        DB::statement("ALTER TABLE transaksi ADD CONSTRAINT transaksi_status_pembayaran_check CHECK (\"statusPembayaran\" IN ('Belum Lunas', 'Lunas'))");
     }
 
     /**
@@ -37,6 +33,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('transactions');
+        Schema::dropIfExists('transaksi');
     }
 };

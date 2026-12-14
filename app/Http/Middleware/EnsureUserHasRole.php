@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Akun;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -15,7 +16,22 @@ class EnsureUserHasRole
      */
     public function handle(Request $request, Closure $next, string ...$roles): Response
     {
-        if ($request->user() === null || ! in_array($request->user()->role, $roles, true)) {
+        $user = $request->user();
+
+        if ($user === null) {
+            abort(403);
+        }
+
+        $normalized = array_map(
+            fn (string $role): string => strtolower($role),
+            $roles,
+        );
+
+        $peran = $user instanceof Akun
+            ? strtolower($user->peran)
+            : strtolower((string) ($user->peran ?? $user->role ?? ''));
+
+        if (! in_array($peran, $normalized, true)) {
             abort(403);
         }
 

@@ -2,8 +2,8 @@
 
 namespace Database\Factories;
 
+use App\Models\DetailTransaksi;
 use App\Models\Menu;
-use App\Models\TransactionItem;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -19,14 +19,12 @@ class MenuFactory extends Factory
     public function definition(): array
     {
         return [
-            'name' => fake()->unique()->words(2, true),
-            'price' => fake()->numberBetween(1, 100) * 1000,
-            'category' => fake()->randomElement([
-                Menu::CATEGORY_MAKANAN,
-                Menu::CATEGORY_MINUMAN,
+            'nama' => fake()->unique()->words(2, true),
+            'harga' => fake()->numberBetween(1, 100) * 1000,
+            'kategori' => fake()->randomElement([
+                Menu::KATEGORI_MAKANAN,
+                Menu::KATEGORI_MINUMAN,
             ]),
-            'description' => null,
-            'image_path' => null,
         ];
     }
 
@@ -36,7 +34,7 @@ class MenuFactory extends Factory
     public function usedInTransactions(int $count = 1): static
     {
         return $this->afterCreating(function (Menu $menu) use ($count) {
-            TransactionItem::factory()
+            DetailTransaksi::factory()
                 ->count($count)
                 ->forMenu($menu, fake()->numberBetween(1, 3))
                 ->create();

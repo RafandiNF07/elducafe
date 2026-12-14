@@ -3,17 +3,17 @@ import { Search } from 'lucide-react';
 import { useState } from 'react';
 import AppShell from '../components/AppShell';
 import FlashToast from '../components/FlashToast';
+import { formatRupiah } from '../money';
 import type { PaymentTransactionDisplay, PaymentsPageProps } from '../types';
 
-const formatRupiah = (value: number): string =>
-    `Rp${new Intl.NumberFormat('id-ID').format(value)}`;
-
-const formatDate = (value: string): string =>
-    new Date(`${value}T00:00:00`).toLocaleDateString('id-ID', {
-        day: '2-digit',
-        month: 'long',
-        year: 'numeric',
-    });
+const formatDate = (value: string | null): string =>
+    value === null
+        ? '—'
+        : new Date(`${value}T00:00:00`).toLocaleDateString('id-ID', {
+              day: '2-digit',
+              month: 'long',
+              year: 'numeric',
+          });
 
 const formatDateTime = (value: string | null): string =>
     value === null
@@ -36,8 +36,16 @@ const REVERSAL_REASONS = [
 
 const CUSTOM_REASON = 'custom';
 
-export default function Payments({ auth, flash, errors, transactions, loadError }: PaymentsPageProps) {
-    const [selected, setSelected] = useState<PaymentTransactionDisplay | null>(transactions[0] ?? null);
+export default function Payments({
+    auth,
+    flash,
+    errors,
+    transactions,
+    loadError,
+}: PaymentsPageProps) {
+    const [selected, setSelected] = useState<PaymentTransactionDisplay | null>(
+        transactions[0] ?? null,
+    );
     const [reversalReason, setReversalReason] = useState('');
     const [customReason, setCustomReason] = useState('');
     const [confirming, setConfirming] = useState(false);
@@ -46,17 +54,17 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
     const [filter, setFilter] = useState<'Semua' | 'Belum Lunas' | 'Lunas'>('Semua');
 
     const filteredTransactions = transactions.filter((transaction) => {
-        const matchesFilter = filter === 'Semua' || transaction.payment_status === filter;
+        const matchesFilter = filter === 'Semua' || transaction.statusPembayaran === filter;
         const keyword = search.trim().toLowerCase();
         const matchesSearch =
             keyword === '' ||
-            transaction.code.toLowerCase().includes(keyword) ||
-            `meja ${transaction.table_number}`.includes(keyword);
+            transaction.idTransaksi.toLowerCase().includes(keyword) ||
+            `meja ${transaction.noMeja}`.includes(keyword);
 
         return matchesFilter && matchesSearch;
     });
 
-    const isMarkingPaid = selected?.payment_status === 'Belum Lunas';
+    const isMarkingPaid = selected?.statusPembayaran === 'Belum Lunas';
     const targetStatus: 'Belum Lunas' | 'Lunas' = isMarkingPaid ? 'Lunas' : 'Belum Lunas';
     const effectiveReason = isMarkingPaid
         ? AUTO_PAID_REASON
@@ -91,8 +99,12 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
         setSubmitting(true);
 
         router.patch(
-            `/transactions/${selected.id}/payment`,
-            { payment_status: targetStatus, reason: effectiveReason },
+            `/transactions/${selected.idTransaksi}/payment`,
+            {
+                statusPembayaran: targetStatus,
+                payment_status: targetStatus,
+                reason: effectiveReason,
+            },
             {
                 preserveScroll: true,
                 preserveState: true,
@@ -108,7 +120,7 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                 onFinish: () => {
                     setSubmitting(false);
                 },
-            }
+            },
         );
     };
 
@@ -122,7 +134,10 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                         <div className="pay-left">
                             <div className="pay-header">
                                 <h2>Status Pembayaran</h2>
-                                <p>Pilih transaksi, lalu perbarui status setelah pembayaran diterima.</p>
+                                <p>
+                                    Pilih transaksi, lalu perbarui status setelah pembayaran
+                                    diterima.
+                                </p>
                             </div>
 
                             <div className="search-wrap">
@@ -162,8 +177,12 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                                 ) : (
                                     filteredTransactions.map((transaction) => (
                                         <div
-                                            key={transaction.id}
-                                            className={`trx-card ${selected?.id === transaction.id ? 'selected' : ''}`}
+                                            key={transaction.idTransaksi}
+                                            className={`trx-card ${
+                                                selected?.idTransaksi === transaction.idTransaksi
+                                                    ? 'selected'
+                                                    : ''
+                                            }`}
                                             onClick={() => openDetail(transaction)}
                                             role="button"
                                             tabIndex={0}
@@ -175,21 +194,28 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                                             }}
                                         >
                                             <div className="trx-card-left">
-                                                <div className="trx-id">{transaction.code}</div>
+                                                <div className="trx-id">
+                                                    {transaction.idTransaksi}
+                                                </div>
                                                 <div className="trx-table">
-                                                    Meja {transaction.table_number} · {formatDate(transaction.transaction_date)}
+                                                    Meja {transaction.noMeja} ·{' '}
+                                                    {formatDate(
+                                                        transaction.tanggal?.slice(0, 10) ?? null,
+                                                    )}
                                                 </div>
                                             </div>
                                             <div className="trx-card-right">
-                                                <span className="trx-amount">{formatRupiah(transaction.total_amount)}</span>
+                                                <span className="trx-amount">
+                                                    {formatRupiah(transaction.totalHarga)}
+                                                </span>
                                                 <span
                                                     className={`badge ${
-                                                        transaction.payment_status === 'Lunas'
+                                                        transaction.statusPembayaran === 'Lunas'
                                                             ? 'badge-green'
                                                             : 'badge-orange'
                                                     }`}
                                                 >
-                                                    {transaction.payment_status}
+                                                    {transaction.statusPembayaran}
                                                 </span>
                                             </div>
                                         </div>
@@ -207,13 +233,15 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                             ) : (
                                 <div>
                                     <div className="pay-detail-header">
-                                        <h3>{selected.code}</h3>
+                                        <h3>{selected.idTransaksi}</h3>
                                         <span
                                             className={`badge ${
-                                                selected.payment_status === 'Lunas' ? 'badge-green' : 'badge-orange'
+                                                selected.statusPembayaran === 'Lunas'
+                                                    ? 'badge-green'
+                                                    : 'badge-orange'
                                             }`}
                                         >
-                                            {selected.payment_status}
+                                            {selected.statusPembayaran}
                                         </span>
                                     </div>
 
@@ -225,43 +253,66 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                                             marginBottom: 12,
                                         }}
                                     >
-                                        <div className="pay-detail-meja" style={{ marginBottom: 0 }}>
-                                            🍽️ Meja {selected.table_number}
+                                        <div
+                                            className="pay-detail-meja"
+                                            style={{ marginBottom: 0 }}
+                                        >
+                                            🍽️ Meja {selected.noMeja}
                                         </div>
-                                        <div style={{ fontSize: 12, color: 'var(--gray-500)', display: 'flex', gap: 8 }}>
+                                        <div
+                                            style={{
+                                                fontSize: 12,
+                                                color: 'var(--gray-500)',
+                                                display: 'flex',
+                                                gap: 8,
+                                            }}
+                                        >
                                             <span>{selected.creator ?? 'Kasir'}</span>
                                             <span>•</span>
-                                            <span>{formatDate(selected.transaction_date)}</span>
+                                            <span>
+                                                {formatDate(selected.tanggal?.slice(0, 10) ?? null)}
+                                            </span>
                                         </div>
                                     </div>
 
                                     <div className="pay-detail-items">
-                                        {selected.items.map((item) => (
-                                            <div key={item.id} className="pay-item">
+                                        {selected.detailTransaksi.map((item) => (
+                                            <div key={item.idDetail} className="pay-item">
                                                 <div className="pay-item-left">
-                                                    <div className="pitem-name">{item.menu_name}</div>
+                                                    <div className="pitem-name">{item.nama}</div>
                                                     <div className="pitem-qty">
-                                                        {item.quantity} x {formatRupiah(item.unit_price)}
+                                                        {item.jumlah} x{' '}
+                                                        {formatRupiah(item.hargaSatuan)}
                                                     </div>
                                                 </div>
-                                                <div className="pay-item-price">{formatRupiah(item.subtotal)}</div>
+                                                <div className="pay-item-price">
+                                                    {formatRupiah(item.subtotal)}
+                                                </div>
                                             </div>
                                         ))}
                                     </div>
 
                                     <div className="pay-total-row">
-                                        <span className="pay-total-label">Total yang harus dibayar</span>
-                                        <span className="pay-total-amount">{formatRupiah(selected.total_amount)}</span>
+                                        <span className="pay-total-label">
+                                            Total yang harus dibayar
+                                        </span>
+                                        <span className="pay-total-amount">
+                                            {formatRupiah(selected.totalHarga)}
+                                        </span>
                                     </div>
 
                                     <div className="pay-status-section">
-                                        <div className="pay-status-label">Ubah status pembayaran</div>
+                                        <div className="pay-status-label">
+                                            Ubah status pembayaran
+                                        </div>
 
                                         <div className="pay-status-buttons">
                                             <button
                                                 type="button"
                                                 className={`status-btn ${
-                                                    selected.payment_status === 'Belum Lunas' ? 'active-orange' : ''
+                                                    selected.statusPembayaran === 'Belum Lunas'
+                                                        ? 'active-orange'
+                                                        : ''
                                                 }`}
                                                 disabled
                                             >
@@ -270,7 +321,9 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                                             <button
                                                 type="button"
                                                 className={`status-btn ${
-                                                    selected.payment_status === 'Lunas' ? 'active-green' : ''
+                                                    selected.statusPembayaran === 'Lunas'
+                                                        ? 'active-green'
+                                                        : ''
                                                 }`}
                                                 disabled
                                             >
@@ -290,15 +343,26 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                                                     marginBottom: 12,
                                                 }}
                                             >
-                                                Status akan diubah menjadi <strong>Lunas</strong>. Alasan standar{' '}
-                                                <strong>“{AUTO_PAID_REASON}”</strong> otomatis dicatat pada riwayat.
+                                                Status akan diubah menjadi <strong>Lunas</strong>.
                                             </div>
                                         ) : (
                                             <div style={{ marginBottom: 12 }}>
-                                                <p style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 8 }}>
+                                                <p
+                                                    style={{
+                                                        fontSize: 12.5,
+                                                        fontWeight: 700,
+                                                        marginBottom: 8,
+                                                    }}
+                                                >
                                                     Alasan pengembalian ke Belum Lunas
                                                 </p>
-                                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                                <div
+                                                    style={{
+                                                        display: 'flex',
+                                                        flexDirection: 'column',
+                                                        gap: 6,
+                                                    }}
+                                                >
                                                     {REVERSAL_REASONS.map((option) => (
                                                         <label
                                                             key={option}
@@ -326,7 +390,9 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                                                                 name="reversal-reason"
                                                                 value={option}
                                                                 checked={reversalReason === option}
-                                                                onChange={() => setReversalReason(option)}
+                                                                onChange={() =>
+                                                                    setReversalReason(option)
+                                                                }
                                                                 style={{ marginTop: 2 }}
                                                             />
                                                             {option}
@@ -356,8 +422,12 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                                                             type="radio"
                                                             name="reversal-reason"
                                                             value={CUSTOM_REASON}
-                                                            checked={reversalReason === CUSTOM_REASON}
-                                                            onChange={() => setReversalReason(CUSTOM_REASON)}
+                                                            checked={
+                                                                reversalReason === CUSTOM_REASON
+                                                            }
+                                                            onChange={() =>
+                                                                setReversalReason(CUSTOM_REASON)
+                                                            }
                                                             style={{ marginTop: 2 }}
                                                         />
                                                         Alasan lain
@@ -365,7 +435,9 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                                                     {reversalReason === CUSTOM_REASON && (
                                                         <textarea
                                                             value={customReason}
-                                                            onChange={(event) => setCustomReason(event.target.value)}
+                                                            onChange={(event) =>
+                                                                setCustomReason(event.target.value)
+                                                            }
                                                             maxLength={255}
                                                             rows={3}
                                                             autoFocus
@@ -385,8 +457,14 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                                             </div>
                                         )}
 
-                                        {errors.payment_status && <p className="field-error">{errors.payment_status}</p>}
-                                        {errors.reason && <p className="field-error">{errors.reason}</p>}
+                                        {(errors.statusPembayaran ?? errors.payment_status) && (
+                                            <p className="field-error">
+                                                {errors.statusPembayaran ?? errors.payment_status}
+                                            </p>
+                                        )}
+                                        {errors.reason && (
+                                            <p className="field-error">{errors.reason}</p>
+                                        )}
 
                                         <div className="pay-actions">
                                             <button
@@ -395,7 +473,9 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                                                 onClick={() => setConfirming(true)}
                                                 disabled={!canSubmit || submitting}
                                             >
-                                                {isMarkingPaid ? 'Tandai Lunas' : 'Kembalikan ke Belum Lunas'}
+                                                {isMarkingPaid
+                                                    ? 'Tandai Lunas'
+                                                    : 'Kembalikan ke Belum Lunas'}
                                             </button>
                                             <button
                                                 type="button"
@@ -409,7 +489,13 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                                     </div>
 
                                     <div style={{ marginTop: 18 }}>
-                                        <h3 style={{ fontSize: 14, fontWeight: 800, marginBottom: 8 }}>
+                                        <h3
+                                            style={{
+                                                fontSize: 14,
+                                                fontWeight: 800,
+                                                marginBottom: 8,
+                                            }}
+                                        >
                                             Riwayat Perubahan Status
                                         </h3>
                                         {selected.histories.length === 0 ? (
@@ -417,7 +503,13 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                                                 Belum ada perubahan status.
                                             </p>
                                         ) : (
-                                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                            <div
+                                                style={{
+                                                    display: 'flex',
+                                                    flexDirection: 'column',
+                                                    gap: 6,
+                                                }}
+                                            >
                                                 {selected.histories.map((history) => (
                                                     <div
                                                         key={history.id}
@@ -429,12 +521,24 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
                                                         }}
                                                     >
                                                         <p style={{ fontWeight: 700 }}>
-                                                            {history.from_status} → {history.to_status}
+                                                            {history.from_status} →{' '}
+                                                            {history.to_status}
                                                         </p>
-                                                        <p style={{ color: 'var(--gray-600)', marginTop: 2 }}>
+                                                        <p
+                                                            style={{
+                                                                color: 'var(--gray-600)',
+                                                                marginTop: 2,
+                                                            }}
+                                                        >
                                                             {history.reason}
                                                         </p>
-                                                        <p style={{ color: 'var(--gray-500)', marginTop: 2, fontSize: 11.5 }}>
+                                                        <p
+                                                            style={{
+                                                                color: 'var(--gray-500)',
+                                                                marginTop: 2,
+                                                                fontSize: 11.5,
+                                                            }}
+                                                        >
                                                             {history.changed_by ?? 'Pengguna'} ·{' '}
                                                             {formatDateTime(history.created_at)}
                                                         </p>
@@ -451,14 +555,22 @@ export default function Payments({ auth, flash, errors, transactions, loadError 
             )}
 
             {selected && confirming && (
-                <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="payment-confirm-title">
+                <div
+                    className="modal-overlay"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="payment-confirm-title"
+                >
                     <div className="modal">
                         <h3 id="payment-confirm-title">
-                            {isMarkingPaid ? 'Konfirmasi pembayaran' : 'Konfirmasi pengembalian status'}
+                            {isMarkingPaid
+                                ? 'Konfirmasi pembayaran'
+                                : 'Konfirmasi pengembalian status'}
                         </h3>
                         <p style={{ fontSize: 14, color: 'var(--gray-600)', marginBottom: 10 }}>
-                            Ubah status <strong>{selected.code}</strong> dari{' '}
-                            <strong>{selected.payment_status}</strong> menjadi <strong>{targetStatus}</strong>?
+                            Ubah status <strong>{selected.idTransaksi}</strong> dari{' '}
+                            <strong>{selected.statusPembayaran}</strong> menjadi{' '}
+                            <strong>{targetStatus}</strong>?
                         </p>
                         <p
                             style={{

@@ -1,19 +1,19 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
     /**
      * Run the migrations.
+     *
+     * Kolom category dan name tidak ada pada desain tabel menu (nama dan
+     * kategori memakai indeks tersendiri), sehingga migrasi ini sengaja tidak
+     * melakukan apa pun.
      */
     public function up(): void
     {
-        Schema::table('menus', function (Blueprint $table) {
-            $table->index(['category', 'name'], 'menus_category_name_idx');
-        });
+        //
     }
 
     /**
@@ -21,8 +21,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('menus', function (Blueprint $table) {
-            $table->dropIndex('menus_category_name_idx');
-        });
+        //
     }
 };

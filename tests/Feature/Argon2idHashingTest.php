@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\User;
+use App\Models\Akun;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
@@ -15,10 +15,10 @@ it('membuat hash argon2id yang dapat diverifikasi', function () {
         ->and(Hash::check('rahasia', $hash))->toBeTrue();
 });
 
-it('menyimpan password pengguna sebagai hash argon2id', function () {
-    $user = User::factory()->create(['password' => 'rahasia']);
+it('menyimpan password akun sebagai hash argon2id', function () {
+    $akun = Akun::factory()->create(['password' => 'rahasia']);
 
-    $stored = DB::table('users')->where('id', $user->id)->value('password');
+    $stored = DB::table('akun')->where('idAkun', $akun->idAkun)->value('password');
 
     expect($stored)->toStartWith('$argon2id$')
         ->and($stored)->not->toBe('rahasia')
@@ -28,8 +28,8 @@ it('menyimpan password pengguna sebagai hash argon2id', function () {
 it('membuat password akun seeder sebagai hash argon2id', function () {
     $this->seed();
 
-    $ownerPassword = DB::table('users')->where('username', 'owner')->value('password');
-    $pegawaiPassword = DB::table('users')->where('username', 'pegawai')->value('password');
+    $ownerPassword = DB::table('akun')->where('username', 'owner')->value('password');
+    $pegawaiPassword = DB::table('akun')->where('username', 'pegawai')->value('password');
 
     expect($ownerPassword)->toStartWith('$argon2id$')
         ->and($pegawaiPassword)->toStartWith('$argon2id$')

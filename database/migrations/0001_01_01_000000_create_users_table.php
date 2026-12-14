@@ -12,17 +12,14 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('users', function (Blueprint $table) {
-            $table->id();
-            $table->string('name', 100);
+        Schema::create('akun', function (Blueprint $table) {
+            $table->increments('idAkun');
             $table->string('username', 50)->unique();
             $table->string('password', 255);
-            $table->string('role', 10);
-            $table->rememberToken();
-            $table->timestampsTz();
+            $table->string('peran', 20);
         });
 
-        DB::statement("ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('owner', 'pegawai'))");
+        DB::statement('ALTER TABLE akun ADD CONSTRAINT akun_peran_check CHECK ("peran" IN (\'Owner\', \'Pegawai\'))');
     }
 
     /**
@@ -30,6 +27,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('users');
+        Schema::dropIfExists('akun');
     }
 };

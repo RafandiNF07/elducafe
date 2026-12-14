@@ -2,86 +2,78 @@
 
 namespace App\Services;
 
+use App\Models\DetailTransaksi;
 use App\Models\Menu;
-use App\Models\Transaction;
-use App\Models\TransactionItem;
+use App\Models\Transaksi;
+use App\Support\Money;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 class OrderService
 {
-    public function __construct(
-        private readonly PaymentService $paymentService,
-    ) {}
-
     /**
      * Create a new transaction from the given order payload.
      *
-     * All calculation is performed server-side using prices from the database.
-     * Items are snapshotted (menu_name, unit_price) at the time of ordering.
-     * When the customer pays immediately, the payment audit is written inside
-     * the same database transaction as the order.
+     * All calculation is performed server-side using prices from the database
+     * (hargaSatuan diambil dari menu.harga). When the customer pays
+     * immediately, the status is changed to Lunas inside the same database
+     * transaction as the order.
      *
      * @param  array<int, array{menu_id: int, quantity: int}>  $items
      */
-    public function createOrder(int $tableNumber, array $items, int $createdBy, bool $payNow = false): Transaction
+    public function createOrder(int $tableNumber, array $items, int $createdBy, bool $payNow = false): Transaksi
     {
-        return DB::transaction(function () use ($tableNumber, $items, $createdBy, $payNow): Transaction {
+        return DB::transaction(function () use ($tableNumber, $items, $createdBy, $payNow): Transaksi {
             $menuIds = collect($items)->pluck('menu_id')->all();
 
             $menus = Menu::query()
-                ->whereIn('id', $menuIds)
+                ->whereIn('idMenu', $menuIds)
                 ->get()
-                ->keyBy('id');
+                ->keyBy('idMenu');
 
-            $transactionItems = [];
-            $total = 0;
+            $details = [];
+            $totalCents = 0;
 
             foreach ($items as $item) {
                 $menu = $menus->get($item['menu_id']);
 
                 if ($menu === null) {
-                    throw new \RuntimeException('Menu tidak ditemukan.');
+                    throw new RuntimeException('Menu tidak ditemukan.');
                 }
 
-                $quantity = (int) $item['quantity'];
-                $unitPrice = (int) $menu->price;
-                $subtotal = $unitPrice * $quantity;
+                $jumlah = (int) $item['quantity'];
+                $hargaSatuan = (string) $menu->harga;
+                $subtotal = Money::mul($hargaSatuan, $jumlah);
 
-                $transactionItems[] = [
-                    'menu_id' => $menu->id,
-                    'menu_name' => $menu->name,
-                    'unit_price' => $unitPrice,
-                    'quantity' => $quantity,
+                $details[] = [
+                    'idMenu' => $menu->idMenu,
+                    'hargaSatuan' => $hargaSatuan,
+                    'jumlah' => $jumlah,
                     'subtotal' => $subtotal,
                 ];
 
-                $total += $subtotal;
+                $totalCents += Money::toCents($subtotal);
             }
 
-            $transaction = Transaction::create([
-                'table_number' => $tableNumber,
-                'transaction_date' => now('Asia/Jakarta')->toDateString(),
-                'total_amount' => $total,
-                'payment_status' => Transaction::STATUS_BELUM_LUNAS,
-                'created_by' => $createdBy,
+            $transaksi = Transaksi::create([
+                'tanggal' => now('Asia/Jakarta'),
+                'noMeja' => $tableNumber,
+                'totalHarga' => Money::fromCents($totalCents),
+                'statusPembayaran' => Transaksi::STATUS_BELUM_LUNAS,
+                'idAkun' => $createdBy,
             ]);
 
-            foreach ($transactionItems as $ti) {
-                TransactionItem::create(array_merge($ti, [
-                    'transaction_id' => $transaction->id,
+            foreach ($details as $detail) {
+                DetailTransaksi::create(array_merge($detail, [
+                    'idTransaksi' => $transaksi->idTransaksi,
                 ]));
             }
 
             if ($payNow) {
-                $this->paymentService->applyStatusChange(
-                    transaction: $transaction,
-                    status: Transaction::STATUS_LUNAS,
-                    reason: 'Pembayaran diterima saat pemesanan.',
-                    changedBy: $createdBy,
-                );
+                $transaksi->perbaruiStatusPembayaran(Transaksi::STATUS_LUNAS);
             }
 
-            return $transaction->load('items');
+            return $transaksi->load('detailTransaksi');
         });
     }
 
@@ -90,9 +82,9 @@ class OrderService
      *
      * Only the table number is changed; items, prices, and total remain untouched.
      */
-    public function updateTableNumber(Transaction $transaction, int $tableNumber): Transaction
+    public function updateTableNumber(Transaksi $transaction, int $tableNumber): Transaksi
     {
-        $transaction->update(['table_number' => $tableNumber]);
+        $transaction->ubahNomorMeja($tableNumber);
 
         return $transaction->fresh();
     }

@@ -4,13 +4,15 @@ Sistem informasi manajemen operasional dan pemesanan untuk EL DU Cafe.
 
 ## Dokumen acuan
 
-Dokumen internal tersedia di folder `dokumen/` pada mesin pengembang dan
+Dokumen internal tersedia di folder `dokumen lama/` pada mesin pengembang dan
 **tidak disertakan di repositori ini**:
 
-- `dokumen/README.md` — instruksi proyek dan keputusan teknis
-- `dokumen/COMPACTION.md` — requirement, aturan bisnis, dan model data
+- `dokumen lama/KEPUTUSAN_TEKNIS.md` — indeks keputusan teknis lama vs baru
+- `dokumen lama/01-instruksi-proyek/README-instruksi-proyek.md` — instruksi proyek
+- `dokumen lama/01-instruksi-proyek/COMPACTION.md` — requirement dan aturan bisnis lama
+- `dokumen lama/03-class-diagram-database/` — class diagram & struktur database (acuan kode saat ini)
 
-Rencana implementasi per fase: [`PLAN.md`](PLAN.md).
+Rencana implementasi per fase: `dokumen lama/06-kontrak-dan-rencana/PLAN.md`.
 
 ## Stack
 

@@ -1,23 +1,10 @@
 <?php
 
+use App\Models\Akun;
 use App\Models\Menu;
-use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
-
-uses(RefreshDatabase::class)->in('Feature');
-
-beforeEach(function () {
-    Storage::fake('menu_image');
-});
-
-afterEach(function () {
-    Storage::disk('menu_image')->deleteDirectory('menu-images');
-});
 
 it('menampilkan halaman menu dengan daftar menu untuk owner', function () {
-    $owner = User::factory()->owner()->create();
+    $owner = Akun::factory()->owner()->create();
 
     Menu::factory()->count(3)->create();
 
@@ -26,13 +13,13 @@ it('menampilkan halaman menu dengan daftar menu untuk owner', function () {
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('Menus')
-            ->where('auth.user.role', User::ROLE_OWNER)
+            ->where('auth.user.role', 'owner')
             ->has('menus', 3)
         );
 });
 
 it('menolak akses menu untuk pegawai', function () {
-    $pegawai = User::factory()->pegawai()->create();
+    $pegawai = Akun::factory()->pegawai()->create();
 
     $this->actingAs($pegawai)
         ->get(route('menus.index'))
@@ -40,7 +27,7 @@ it('menolak akses menu untuk pegawai', function () {
 });
 
 it('menampilkan halaman edit dengan data menu untuk owner', function () {
-    $owner = User::factory()->owner()->create();
+    $owner = Akun::factory()->owner()->create();
     $menu = Menu::factory()->create();
 
     $this->actingAs($owner)
@@ -48,15 +35,15 @@ it('menampilkan halaman edit dengan data menu untuk owner', function () {
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('Menus')
-            ->where('editing.id', $menu->id)
-            ->where('editing.name', $menu->name)
-            ->where('editing.price', $menu->price)
-            ->where('editing.category', $menu->category)
+            ->where('editing.id', $menu->idMenu)
+            ->where('editing.name', $menu->nama)
+            ->where('editing.price', $menu->harga)
+            ->where('editing.category', $menu->kategori)
         );
 });
 
 it('menolak akses edit menu untuk pegawai', function () {
-    $pegawai = User::factory()->pegawai()->create();
+    $pegawai = Akun::factory()->pegawai()->create();
     $menu = Menu::factory()->create();
 
     $this->actingAs($pegawai)
@@ -65,13 +52,12 @@ it('menolak akses edit menu untuk pegawai', function () {
 });
 
 it('berhasil menambah menu baru dengan data lengkap', function () {
-    $owner = User::factory()->owner()->create();
+    $owner = Akun::factory()->owner()->create();
 
     $payload = [
-        'name' => 'Es Kopi',
-        'price' => 12000,
-        'category' => Menu::CATEGORY_MINUMAN,
-        'description' => 'Kopi susu gula aren',
+        'nama' => 'Es Kopi',
+        'harga' => 12000,
+        'kategori' => Menu::KATEGORI_MINUMAN,
     ];
 
     $this->actingAs($owner)
@@ -79,97 +65,72 @@ it('berhasil menambah menu baru dengan data lengkap', function () {
         ->assertStatus(303)
         ->assertRedirect(route('menus.index'));
 
-    $this->assertDatabaseHas('menus', [
-        'name' => 'Es Kopi',
-        'price' => 12000,
-        'category' => Menu::CATEGORY_MINUMAN,
-        'description' => 'Kopi susu gula aren',
+    $this->assertDatabaseHas('menu', [
+        'nama' => 'Es Kopi',
+        'harga' => '12000.00',
+        'kategori' => Menu::KATEGORI_MINUMAN,
     ]);
-});
-
-it('berhasil menambah menu dengan gambar', function () {
-    $owner = User::factory()->owner()->create();
-
-    $image = UploadedFile::fake()->create('menu.jpg', 100, 'image/jpeg');
-
-    $payload = [
-        'name' => 'Nasi Goreng Spesial',
-        'price' => 20000,
-        'category' => Menu::CATEGORY_MAKANAN,
-        'image' => $image,
-    ];
-
-    $this->actingAs($owner)
-        ->post(route('menus.store'), $payload)
-        ->assertStatus(303)
-        ->assertRedirect(route('menus.index'));
-
-    $menu = Menu::query()->where('name', 'Nasi Goreng Spesial')->first();
-    expect($menu)->not->toBeNull();
-    expect($menu->image_path)->toBe('menu-images/'.$image->hashName());
-
-    Storage::disk('menu_image')->assertExists($menu->image_path);
 });
 
 it('menolak menu dengan nama duplikat', function () {
-    $owner = User::factory()->owner()->create();
-    Menu::factory()->create(['name' => 'Nasi Goreng']);
+    $owner = Akun::factory()->owner()->create();
+    Menu::factory()->create(['nama' => 'Nasi Goreng']);
 
     $payload = [
-        'name' => 'Nasi Goreng',
-        'price' => 15000,
-        'category' => Menu::CATEGORY_MAKANAN,
+        'nama' => 'Nasi Goreng',
+        'harga' => 15000,
+        'kategori' => Menu::KATEGORI_MAKANAN,
     ];
 
     $this->actingAs($owner)
         ->post(route('menus.store'), $payload)
-        ->assertSessionHasErrors(['name']);
+        ->assertSessionHasErrors(['nama']);
 });
 
 it('menolak menu tanpa nama', function () {
-    $owner = User::factory()->owner()->create();
+    $owner = Akun::factory()->owner()->create();
 
     $this->actingAs($owner)
-        ->post(route('menus.store'), ['price' => 10000, 'category' => Menu::CATEGORY_MAKANAN])
-        ->assertSessionHasErrors(['name']);
+        ->post(route('menus.store'), ['harga' => 10000, 'kategori' => Menu::KATEGORI_MAKANAN])
+        ->assertSessionHasErrors(['nama']);
 });
 
-it('menolak menu dengan harga nol atau negatif', function (int $price) {
-    $owner = User::factory()->owner()->create();
+it('menolak menu dengan harga nol atau negatif', function (int $harga) {
+    $owner = Akun::factory()->owner()->create();
 
     $payload = [
-        'name' => 'Menu Test',
-        'price' => $price,
-        'category' => Menu::CATEGORY_MAKANAN,
+        'nama' => 'Menu Test',
+        'harga' => $harga,
+        'kategori' => Menu::KATEGORI_MAKANAN,
     ];
 
     $this->actingAs($owner)
         ->post(route('menus.store'), $payload)
-        ->assertSessionHasErrors(['price']);
+        ->assertSessionHasErrors(['harga']);
 })->with([[0], [-1000]]);
 
 it('menolak menu dengan kategori tidak valid', function () {
-    $owner = User::factory()->owner()->create();
+    $owner = Akun::factory()->owner()->create();
 
     $payload = [
-        'name' => 'Menu Test',
-        'price' => 10000,
-        'category' => 'Snack',
+        'nama' => 'Menu Test',
+        'harga' => 10000,
+        'kategori' => 'Snack',
     ];
 
     $this->actingAs($owner)
         ->post(route('menus.store'), $payload)
-        ->assertSessionHasErrors(['category']);
+        ->assertSessionHasErrors(['kategori']);
 });
 
-it('berhasil mengubah menu tanpa mengganti gambar', function () {
-    $owner = User::factory()->owner()->create();
+it('berhasil mengubah menu', function () {
+    $owner = Akun::factory()->owner()->create();
     $menu = Menu::factory()->create();
 
     $payload = [
-        'name' => 'Nasi Goreng Updated',
-        'price' => 18000,
-        'category' => Menu::CATEGORY_MAKANAN,
+        'nama' => 'Nasi Goreng Updated',
+        'harga' => 18000,
+        'kategori' => Menu::KATEGORI_MAKANAN,
     ];
 
     $this->actingAs($owner)
@@ -177,55 +138,31 @@ it('berhasil mengubah menu tanpa mengganti gambar', function () {
         ->assertStatus(303)
         ->assertRedirect(route('menus.index'));
 
-    $this->assertDatabaseHas('menus', [
-        'id' => $menu->id,
-        'name' => 'Nasi Goreng Updated',
-        'price' => 18000,
+    $this->assertDatabaseHas('menu', [
+        'idMenu' => $menu->idMenu,
+        'nama' => 'Nasi Goreng Updated',
+        'harga' => '18000.00',
     ]);
 });
 
-it('berhasil mengganti gambar menu dan menghapus gambar lama', function () {
-    $owner = User::factory()->owner()->create();
-    $menu = Menu::factory()->create(['image_path' => 'menu-images/old.jpg']);
-
-    Storage::disk('menu_image')->put('menu-images/old.jpg', 'old content');
-
-    $newImage = UploadedFile::fake()->create('new.jpg', 100, 'image/jpeg');
-
-    $payload = [
-        'name' => $menu->name,
-        'price' => $menu->price,
-        'category' => $menu->category,
-        'image' => $newImage,
-    ];
-
-    $this->actingAs($owner)
-        ->put(route('menus.update', $menu), $payload)
-        ->assertStatus(303)
-        ->assertRedirect(route('menus.index'));
-
-    Storage::disk('menu_image')->assertMissing('menu-images/old.jpg');
-    Storage::disk('menu_image')->assertExists('menu-images/'.$newImage->hashName());
-});
-
 it('menolak mengubah menu dengan nama duplikat milik menu lain', function () {
-    $owner = User::factory()->owner()->create();
-    $menu1 = Menu::factory()->create(['name' => 'Nasi Goreng']);
-    $menu2 = Menu::factory()->create(['name' => 'Mie Goreng']);
+    $owner = Akun::factory()->owner()->create();
+    Menu::factory()->create(['nama' => 'Nasi Goreng']);
+    $menu2 = Menu::factory()->create(['nama' => 'Mie Goreng']);
 
     $payload = [
-        'name' => 'Nasi Goreng',
-        'price' => 20000,
-        'category' => Menu::CATEGORY_MAKANAN,
+        'nama' => 'Nasi Goreng',
+        'harga' => 20000,
+        'kategori' => Menu::KATEGORI_MAKANAN,
     ];
 
     $this->actingAs($owner)
         ->put(route('menus.update', $menu2), $payload)
-        ->assertSessionHasErrors(['name']);
+        ->assertSessionHasErrors(['nama']);
 });
 
 it('berhasil menghapus menu (soft delete)', function () {
-    $owner = User::factory()->owner()->create();
+    $owner = Akun::factory()->owner()->create();
     $menu = Menu::factory()->create();
 
     $this->actingAs($owner)
@@ -233,11 +170,11 @@ it('berhasil menghapus menu (soft delete)', function () {
         ->assertStatus(303)
         ->assertRedirect(route('menus.index'));
 
-    $this->assertSoftDeleted('menus', ['id' => $menu->id]);
+    $this->assertSoftDeleted('menu', ['idMenu' => $menu->idMenu], null, 'deletedAt');
 });
 
 it('menolak menghapus menu yang sudah dipakai transaksi', function () {
-    $owner = User::factory()->owner()->create();
+    $owner = Akun::factory()->owner()->create();
     $menu = Menu::factory()->usedInTransactions()->create();
 
     $this->actingAs($owner)
@@ -246,51 +183,39 @@ it('menolak menghapus menu yang sudah dipakai transaksi', function () {
         ->assertRedirect(route('menus.index'))
         ->assertSessionHasErrors(['menu']);
 
-    $this->assertDatabaseHas('menus', [
-        'id' => $menu->id,
-        'deleted_at' => null,
+    $this->assertDatabaseHas('menu', [
+        'idMenu' => $menu->idMenu,
+        'deletedAt' => null,
     ]);
 });
 
-it('menghapus file gambar saat menu dihapus permanen', function () {
-    $owner = User::factory()->owner()->create();
-    $menu = Menu::factory()->create(['image_path' => 'menu-images/test.jpg']);
-
-    Storage::disk('menu_image')->put('menu-images/test.jpg', 'test content');
-
-    $this->actingAs($owner)
-        ->delete(route('menus.destroy', $menu));
-
-    Storage::disk('menu_image')->assertMissing('menu-images/test.jpg');
-});
-
 it('menolak menambah menu untuk pegawai', function () {
-    $pegawai = User::factory()->pegawai()->create();
+    $pegawai = Akun::factory()->pegawai()->create();
 
     $this->actingAs($pegawai)
         ->post(route('menus.store'), [
-            'name' => 'Menu Test',
-            'price' => 10000,
-            'category' => Menu::CATEGORY_MAKANAN,
+            'nama' => 'Menu Test',
+            'harga' => 10000,
+            'kategori' => Menu::KATEGORI_MAKANAN,
         ])
         ->assertForbidden();
 });
 
 it('menolak mengubah menu untuk pegawai', function () {
-    $pegawai = User::factory()->pegawai()->create();
+    $pegawai = Akun::factory()->pegawai()->create();
     $menu = Menu::factory()->create();
 
     $this->actingAs($pegawai)
         ->put(route('menus.update', $menu), [
-            'name' => 'Updated',
-            'price' => 20000,
-            'category' => Menu::CATEGORY_MAKANAN,
+            'nama' => 'Updated',
+            'harga' => 20000,
+            'kategori' => Menu::KATEGORI_MAKANAN,
         ])
         ->assertForbidden();
 });
 
 it('menolak menghapus menu untuk pegawai', function () {
-    $pegawai = User::factory()->pegawai()->create();
+    $pegawai = Akun::factory()->pegawai()->create();
     $menu = Menu::factory()->create();
 
     $this->actingAs($pegawai)
@@ -298,47 +223,13 @@ it('menolak menghapus menu untuk pegawai', function () {
         ->assertForbidden();
 });
 
-it('menolak gambar dengan format tidak valid', function () {
-    $owner = User::factory()->owner()->create();
-
-    $file = UploadedFile::fake()->create('document.pdf', 100);
-
-    $payload = [
-        'name' => 'Menu Test',
-        'price' => 10000,
-        'category' => Menu::CATEGORY_MAKANAN,
-        'image' => $file,
-    ];
-
-    $this->actingAs($owner)
-        ->post(route('menus.store'), $payload)
-        ->assertSessionHasErrors(['image']);
-});
-
-it('menolak gambar lebih dari 2 MB', function () {
-    $owner = User::factory()->owner()->create();
-
-    $file = UploadedFile::fake()->create('large.jpg', 3000, 'image/jpeg');
-
-    $payload = [
-        'name' => 'Menu Test',
-        'price' => 10000,
-        'category' => Menu::CATEGORY_MAKANAN,
-        'image' => $file,
-    ];
-
-    $this->actingAs($owner)
-        ->post(route('menus.store'), $payload)
-        ->assertSessionHasErrors(['image']);
-});
-
 it('menampilkan flash success setelah menambah menu', function () {
-    $owner = User::factory()->owner()->create();
+    $owner = Akun::factory()->owner()->create();
 
     $payload = [
-        'name' => 'Es Teh',
-        'price' => 5000,
-        'category' => Menu::CATEGORY_MINUMAN,
+        'nama' => 'Es Teh',
+        'harga' => 5000,
+        'kategori' => Menu::KATEGORI_MINUMAN,
     ];
 
     $this->actingAs($owner)
@@ -347,13 +238,13 @@ it('menampilkan flash success setelah menambah menu', function () {
 });
 
 it('menampilkan flash success setelah mengubah menu', function () {
-    $owner = User::factory()->owner()->create();
+    $owner = Akun::factory()->owner()->create();
     $menu = Menu::factory()->create();
 
     $payload = [
-        'name' => 'Es Teh Manis',
-        'price' => 6000,
-        'category' => Menu::CATEGORY_MINUMAN,
+        'nama' => 'Es Teh Manis',
+        'harga' => 6000,
+        'kategori' => Menu::KATEGORI_MINUMAN,
     ];
 
     $this->actingAs($owner)
@@ -362,7 +253,7 @@ it('menampilkan flash success setelah mengubah menu', function () {
 });
 
 it('menampilkan flash success setelah menghapus menu', function () {
-    $owner = User::factory()->owner()->create();
+    $owner = Akun::factory()->owner()->create();
     $menu = Menu::factory()->create();
 
     $this->actingAs($owner)
@@ -371,14 +262,14 @@ it('menampilkan flash success setelah menghapus menu', function () {
 });
 
 it('mengizinkan nama yang sama untuk menu yang sudah dihapus (trashed)', function () {
-    $owner = User::factory()->owner()->create();
-    $oldMenu = Menu::factory()->create(['name' => 'Nasi Goreng']);
+    $owner = Akun::factory()->owner()->create();
+    $oldMenu = Menu::factory()->create(['nama' => 'Nasi Goreng']);
     $oldMenu->delete();
 
     $payload = [
-        'name' => 'Nasi Goreng',
-        'price' => 15000,
-        'category' => Menu::CATEGORY_MAKANAN,
+        'nama' => 'Nasi Goreng',
+        'harga' => 15000,
+        'kategori' => Menu::KATEGORI_MAKANAN,
     ];
 
     $this->actingAs($owner)
@@ -386,19 +277,19 @@ it('mengizinkan nama yang sama untuk menu yang sudah dihapus (trashed)', functio
         ->assertStatus(303)
         ->assertRedirect(route('menus.index'));
 
-    $this->assertDatabaseHas('menus', [
-        'name' => 'Nasi Goreng',
-        'deleted_at' => null,
+    $this->assertDatabaseHas('menu', [
+        'nama' => 'Nasi Goreng',
+        'deletedAt' => null,
     ]);
 });
 
 it('trim nama menu sebelum menyimpan', function () {
-    $owner = User::factory()->owner()->create();
+    $owner = Akun::factory()->owner()->create();
 
     $payload = [
-        'name' => '  Es Kopi   ',
-        'price' => 12000,
-        'category' => Menu::CATEGORY_MINUMAN,
+        'nama' => '  Es Kopi   ',
+        'harga' => 12000,
+        'kategori' => Menu::KATEGORI_MINUMAN,
     ];
 
     $this->actingAs($owner)
@@ -406,7 +297,7 @@ it('trim nama menu sebelum menyimpan', function () {
         ->assertStatus(303)
         ->assertRedirect(route('menus.index'));
 
-    $this->assertDatabaseHas('menus', [
-        'name' => 'Es Kopi',
+    $this->assertDatabaseHas('menu', [
+        'nama' => 'Es Kopi',
     ]);
 });

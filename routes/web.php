@@ -23,7 +23,7 @@ Route::post('/logout', [AuthController::class, 'destroy'])
 Route::get('/health', function () {
     try {
         DB::connection()->getPdo();
-        DB::table('users')->exists();
+        DB::table('akun')->exists();
     } catch (Throwable) {
         return response()->json([
             'status' => 'error',
@@ -63,7 +63,7 @@ Route::middleware('auth')->group(function () {
         ->middleware('role:pegawai')
         ->name('orders.store');
 
-    Route::patch('/transactions/{transaction}/table', [OrderController::class, 'updateTable'])
+    Route::patch('/transactions/{transaksi}/table', [OrderController::class, 'updateTable'])
         ->middleware('role:pegawai')
         ->name('orders.updateTable');
 
@@ -71,14 +71,14 @@ Route::middleware('auth')->group(function () {
         ->middleware('role:pegawai')
         ->name('payments.index');
 
-    Route::patch('/transactions/{transaction}/payment', [PaymentController::class, 'update'])
+    Route::patch('/transactions/{transaksi}/payment', [PaymentController::class, 'update'])
         ->middleware('role:pegawai')
         ->name('payments.update');
 
     Route::get('/transactions', [TransactionController::class, 'index'])
         ->name('transactions.index');
 
-    Route::get('/transactions/{transaction}', [TransactionController::class, 'show'])
+    Route::get('/transactions/{transaksi}', [TransactionController::class, 'show'])
         ->name('transactions.show');
 
     Route::get('/reports/daily', [ReportController::class, 'daily'])

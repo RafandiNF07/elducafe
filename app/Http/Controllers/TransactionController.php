@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Transaction;
+use App\Models\Transaksi;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -22,30 +22,29 @@ class TransactionController extends Controller
     /**
      * Display a single stored transaction without changing any data.
      */
-    public function show(Request $request, Transaction $transaction): Response
+    public function show(Request $request, Transaksi $transaksi): Response
     {
         return $this->renderHistory(
             $request,
-            $transaction->load(['items', 'creator']),
+            $transaksi->load(['detailTransaksi.menu', 'akun']),
         );
     }
 
     /**
      * Render the history list, optionally with one transaction opened as detail.
      */
-    private function renderHistory(Request $request, ?Transaction $selected = null): Response
+    private function renderHistory(Request $request, ?Transaksi $selected = null): Response
     {
         $filterDate = $this->filterDate($request);
 
         try {
-            $transactions = Transaction::query()
-                ->with(['items', 'creator'])
+            $transactions = Transaksi::query()
+                ->with(['detailTransaksi.menu', 'akun'])
                 ->when($filterDate !== null, fn ($query) => $query->onDate($filterDate))
-                ->orderByDesc('transaction_date')
-                ->orderByDesc('id')
+                ->orderByDesc('tanggal')
                 ->paginate(20)
                 ->withQueryString()
-                ->through(fn (Transaction $transaction) => $this->transactionProps($transaction));
+                ->through(fn (Transaksi $transaksi) => $this->transactionProps($transaksi));
         } catch (Throwable $exception) {
             report($exception);
 
@@ -89,23 +88,42 @@ class TransactionController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function transactionProps(Transaction $transaction): array
+    private function transactionProps(Transaksi $transaksi): array
     {
         return [
-            'id' => $transaction->id,
-            'code' => $transaction->code,
-            'table_number' => $transaction->table_number,
-            'transaction_date' => $transaction->transaction_date->toDateString(),
-            'total_amount' => $transaction->total_amount,
-            'payment_status' => $transaction->payment_status,
-            'created_at' => $transaction->created_at?->toISOString(),
-            'creator' => $transaction->creator?->name,
-            'items' => $transaction->items->map(fn ($item) => [
-                'id' => $item->id,
-                'menu_name' => $item->menu_name,
-                'unit_price' => $item->unit_price,
-                'quantity' => $item->quantity,
-                'subtotal' => $item->subtotal,
+            'idTransaksi' => $transaksi->idTransaksi,
+            'id' => $transaksi->idTransaksi,
+            'idAkun' => $transaksi->idAkun,
+            'tanggal' => $transaksi->tanggal?->toISOString(),
+            'noMeja' => $transaksi->noMeja,
+            'totalHarga' => $transaksi->totalHarga,
+            'statusPembayaran' => $transaksi->statusPembayaran,
+            'code' => $transaksi->idTransaksi,
+            'table_number' => $transaksi->noMeja,
+            'transaction_date' => $transaksi->tanggal?->toDateString(),
+            'total_amount' => $transaksi->totalHarga,
+            'payment_status' => $transaksi->statusPembayaran,
+            'created_at' => $transaksi->tanggal?->toISOString(),
+            'creator' => $transaksi->akun?->username,
+            'detailTransaksi' => $transaksi->detailTransaksi->map(fn ($detail) => [
+                'idDetail' => $detail->idDetail,
+                'id' => $detail->idDetail,
+                'idTransaksi' => $detail->idTransaksi,
+                'idMenu' => $detail->idMenu,
+                'hargaSatuan' => $detail->hargaSatuan,
+                'jumlah' => $detail->jumlah,
+                'subtotal' => $detail->subtotal,
+                'menu_name' => $detail->menu?->nama,
+                'nama' => $detail->menu?->nama,
+                'unit_price' => $detail->hargaSatuan,
+                'quantity' => $detail->jumlah,
+            ])->all(),
+            'items' => $transaksi->detailTransaksi->map(fn ($detail) => [
+                'id' => $detail->idDetail,
+                'menu_name' => $detail->menu?->nama,
+                'unit_price' => $detail->hargaSatuan,
+                'quantity' => $detail->jumlah,
+                'subtotal' => $detail->subtotal,
             ])->all(),
         ];
     }

@@ -3,20 +3,48 @@
 namespace App\Models;
 
 use Database\Factories\MenuFactory;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Support\Facades\Storage;
 
 class Menu extends Model
 {
     /** @use HasFactory<MenuFactory> */
     use HasFactory, SoftDeletes;
 
-    public const CATEGORY_MAKANAN = 'Makanan';
+    public const KATEGORI_MAKANAN = 'Makanan';
 
-    public const CATEGORY_MINUMAN = 'Minuman';
+    public const KATEGORI_MINUMAN = 'Minuman';
+
+    /**
+     * Nama kolom soft delete mengikuti struktur basis data (deletedAt).
+     *
+     * @var string
+     */
+    public const DELETED_AT = 'deletedAt';
+
+    /**
+     * The table associated with the model.
+     *
+     * @var string
+     */
+    protected $table = 'menu';
+
+    /**
+     * The primary key for the model.
+     *
+     * @var string
+     */
+    protected $primaryKey = 'idMenu';
+
+    /**
+     * Menu tidak memakai kolom created_at/updated_at pada struktur basis data.
+     *
+     * @var bool
+     */
+    public $timestamps = false;
 
     /**
      * The attributes that are mass assignable.
@@ -24,11 +52,9 @@ class Menu extends Model
      * @var list<string>
      */
     protected $fillable = [
-        'name',
-        'price',
-        'category',
-        'description',
-        'image_path',
+        'nama',
+        'harga',
+        'kategori',
     ];
 
     /**
@@ -39,32 +65,34 @@ class Menu extends Model
     protected function casts(): array
     {
         return [
-            'price' => 'integer',
+            'harga' => 'decimal:2',
+            'deletedAt' => 'datetime',
         ];
     }
 
     /**
-     * URL gambar menu, atau null bila tidak ada foto.
+     * @return HasMany<DetailTransaksi, $this>
      */
-    public function imageUrl(): ?string
+    public function detailTransaksi(): HasMany
     {
-        if ($this->image_path === null) {
-            return null;
-        }
-
-        return Storage::disk('menu_image')->url($this->image_path);
-    }
-
-    /**
-     * @return HasMany<TransactionItem, $this>
-     */
-    public function transactionItems(): HasMany
-    {
-        return $this->hasMany(TransactionItem::class);
+        return $this->hasMany(DetailTransaksi::class, 'idMenu');
     }
 
     public function isUsedInTransactions(): bool
     {
-        return $this->transactionItems()->exists();
+        return $this->detailTransaksi()->exists();
+    }
+
+    /**
+     * Ambil seluruh menu aktif (class diagram Menu).
+     *
+     * @return Collection<int, self>
+     */
+    public static function ambilSemuaMenu(): Collection
+    {
+        return self::query()
+            ->orderBy('kategori')
+            ->orderBy('nama')
+            ->get();
     }
 }

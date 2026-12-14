@@ -12,23 +12,24 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('transaction_items', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('transaction_id')->constrained('transactions')->cascadeOnDelete();
-            $table->foreignId('menu_id')->constrained('menus')->restrictOnDelete();
-            $table->string('menu_name', 100);
-            $table->integer('unit_price');
-            $table->integer('quantity');
-            $table->bigInteger('subtotal');
+        Schema::create('detailtransaksi', function (Blueprint $table) {
+            $table->increments('idDetail');
+            $table->string('idTransaksi', 10);
+            $table->integer('idMenu');
+            $table->decimal('hargaSatuan', 10, 2);
+            $table->integer('jumlah');
+            $table->decimal('subtotal', 12, 2);
 
-            $table->unique(['transaction_id', 'menu_id'], 'transaction_items_transaction_menu_unique');
-            $table->index('transaction_id', 'transaction_items_transaction_id_idx');
-            $table->index('menu_id', 'transaction_items_menu_id_idx');
+            $table->foreign('idTransaksi')->references('idTransaksi')->on('transaksi')->cascadeOnDelete();
+            $table->foreign('idMenu')->references('idMenu')->on('menu')->restrictOnDelete();
+
+            $table->index('idTransaksi', 'detailtransaksi_id_transaksi_idx');
+            $table->index('idMenu', 'detailtransaksi_id_menu_idx');
         });
 
-        DB::statement('ALTER TABLE transaction_items ADD CONSTRAINT transaction_items_unit_price_positive CHECK (unit_price > 0)');
-        DB::statement('ALTER TABLE transaction_items ADD CONSTRAINT transaction_items_quantity_positive CHECK (quantity > 0)');
-        DB::statement('ALTER TABLE transaction_items ADD CONSTRAINT transaction_items_subtotal_match CHECK (subtotal = unit_price * quantity)');
+        DB::statement('ALTER TABLE detailtransaksi ADD CONSTRAINT detailtransaksi_harga_satuan_positive CHECK ("hargaSatuan" > 0)');
+        DB::statement('ALTER TABLE detailtransaksi ADD CONSTRAINT detailtransaksi_jumlah_positive CHECK ("jumlah" > 0)');
+        DB::statement('ALTER TABLE detailtransaksi ADD CONSTRAINT detailtransaksi_subtotal_match CHECK ("subtotal" = "hargaSatuan" * "jumlah")');
     }
 
     /**
@@ -36,6 +37,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('transaction_items');
+        Schema::dropIfExists('detailtransaksi');
     }
 };

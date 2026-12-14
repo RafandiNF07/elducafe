@@ -11,16 +11,27 @@ class UpdateTableRequest extends FormRequest
         return $this->user()?->isPegawai() === true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if (! $this->filled('noMeja') && $this->filled('table_number')) {
+            $this->merge(['noMeja' => $this->table_number]);
+        }
+    }
+
     public function rules(): array
     {
         return [
-            'table_number' => ['required', 'integer', 'min:1'],
+            'noMeja' => ['required', 'integer', 'min:1'],
+            'table_number' => ['nullable', 'integer', 'min:1'],
         ];
     }
 
     public function messages(): array
     {
         return [
+            'noMeja.required' => 'Nomor meja wajib diisi.',
+            'noMeja.integer' => 'Nomor meja harus berupa bilangan bulat.',
+            'noMeja.min' => 'Nomor meja harus lebih dari nol.',
             'table_number.required' => 'Nomor meja wajib diisi.',
             'table_number.integer' => 'Nomor meja harus berupa bilangan bulat.',
             'table_number.min' => 'Nomor meja harus lebih dari nol.',

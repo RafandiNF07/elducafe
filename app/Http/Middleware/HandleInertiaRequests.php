@@ -2,8 +2,11 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Akun;
+use Closure;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
+use Symfony\Component\HttpFoundation\Response;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -38,17 +41,38 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'auth' => [
-                'user' => fn (): ?array => $request->user()?->only([
-                    'id',
-                    'name',
-                    'username',
-                    'role',
-                ]),
+                'user' => function () use ($request): ?array {
+                    $akun = $request->user();
+
+                    if (! $akun instanceof Akun) {
+                        return null;
+                    }
+
+                    return [
+                        'id' => $akun->idAkun,
+                        'idAkun' => $akun->idAkun,
+                        'name' => $akun->username,
+                        'username' => $akun->username,
+                        'role' => $akun->peran === Akun::PERAN_OWNER ? 'owner' : 'pegawai',
+                        'peran' => $akun->peran,
+                    ];
+                },
             ],
             'flash' => [
                 'success' => fn (): ?string => $request->session()->get('success'),
                 'error' => fn (): ?string => $request->session()->get('error'),
             ],
         ];
+    }
+
+    /**
+     * Transform the response before returning it to the client.
+     *
+     * @param  Closure(Request): Response  $next
+     * @return Response
+     */
+    public function handle(Request $request, Closure $next)
+    {
+        return parent::handle($request, $next);
     }
 }

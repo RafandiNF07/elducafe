@@ -3,11 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\LoginRequest;
-use App\Models\User;
+use App\Models\Akun;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -22,9 +21,9 @@ class AuthController extends Controller
     public function create(Request $request): Response
     {
         $requestedRole = $request->query('role');
-        $role = in_array($requestedRole, [User::ROLE_OWNER, User::ROLE_PEGAWAI], true)
+        $role = in_array($requestedRole, ['owner', 'pegawai'], true)
             ? $requestedRole
-            : User::ROLE_PEGAWAI;
+            : 'pegawai';
 
         return Inertia::render('Login', [
             'role' => $role,
@@ -48,25 +47,24 @@ class AuthController extends Controller
                 );
             }
 
-            $user = User::query()->where('username', $username)->first();
+            $akun = Akun::periksaKecocokanAkun($username, $request->string('password')->toString());
+            $peran = $request->peranForRole($request->string('role')->toString());
 
-            if ($user === null
-                || ! Hash::check($request->string('password')->toString(), $user->password)
-                || $user->role !== $request->string('role')->toString()) {
+            if ($akun === null || $akun->peran !== $peran) {
                 RateLimiter::hit($rateLimitKey, 60);
 
                 return $this->loginError($request, 'Username atau password salah.');
             }
 
-            Auth::login($user, $request->boolean('remember'));
+            Auth::login($akun, $request->boolean('remember'));
             $request->session()->regenerate();
             RateLimiter::clear($rateLimitKey);
 
-            $destination = $user->isOwner() ? 'reports.daily' : 'orders.index';
+            $destination = $akun->isOwner() ? 'reports.daily' : 'orders.index';
 
             return redirect()
                 ->route($destination, status: 303)
-                ->with('success', "Selamat datang, {$user->name}.");
+                ->with('success', "Selamat datang, {$akun->username}.");
         } catch (Throwable $exception) {
             report($exception);
 

@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreOrderRequest;
 use App\Http\Requests\UpdateTableRequest;
 use App\Models\Menu;
-use App\Models\Transaction;
+use App\Models\Transaksi;
 use App\Services\OrderService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Validation\ValidationException;
@@ -21,18 +21,15 @@ class OrderController extends Controller
 
     public function index(): Response
     {
-        $menus = Menu::query()
-            ->orderBy('category')
-            ->orderBy('name')
-            ->get()
+        $menus = Menu::ambilSemuaMenu()
             ->map(fn (Menu $menu) => $this->menuProps($menu));
 
-        $transactions = Transaction::todayWib()
-            ->with('items')
-            ->latest('id')
+        $transactions = Transaksi::todayWib()
+            ->with('detailTransaksi.menu')
+            ->latest('tanggal')
             ->limit(50)
             ->get()
-            ->map(fn (Transaction $transaction) => $this->transactionProps($transaction));
+            ->map(fn (Transaksi $transaksi) => $this->transactionProps($transaksi));
 
         return Inertia::render('Orders', [
             'menus' => $menus,
@@ -45,11 +42,16 @@ class OrderController extends Controller
         $data = $request->validated();
         $payNow = (bool) ($data['pay_now'] ?? false);
 
+        $items = collect($data['items'])->map(fn (array $item): array => [
+            'menu_id' => (int) ($item['idMenu'] ?? $item['menu_id']),
+            'quantity' => (int) ($item['jumlah'] ?? $item['quantity']),
+        ])->all();
+
         try {
             $this->orderService->createOrder(
-                tableNumber: (int) $data['table_number'],
-                items: $data['items'],
-                createdBy: $request->user()->id,
+                tableNumber: (int) $data['noMeja'],
+                items: $items,
+                createdBy: (int) $request->user()->getKey(),
                 payNow: $payNow,
             );
         } catch (ValidationException $exception) {
@@ -70,21 +72,21 @@ class OrderController extends Controller
                 : 'Pesanan berhasil disimpan.');
     }
 
-    public function updateTable(Transaction $transaction, UpdateTableRequest $request): RedirectResponse
+    public function updateTable(Transaksi $transaksi, UpdateTableRequest $request): RedirectResponse
     {
         $data = $request->validated();
 
         try {
             $this->orderService->updateTableNumber(
-                transaction: $transaction,
-                tableNumber: (int) $data['table_number'],
+                transaction: $transaksi,
+                tableNumber: (int) $data['noMeja'],
             );
         } catch (Throwable $exception) {
             report($exception);
 
             return redirect()
                 ->route('orders.index')
-                ->withErrors(['table_number' => 'Nomor meja tidak dapat diperbarui untuk sementara waktu…']);
+                ->withErrors(['noMeja' => 'Nomor meja tidak dapat diperbarui untuk sementara waktu…']);
         }
 
         return redirect()
@@ -100,13 +102,14 @@ class OrderController extends Controller
     private function menuProps(Menu $menu): array
     {
         return [
-            'id' => $menu->id,
-            'name' => $menu->name,
-            'price' => $menu->price,
-            'category' => $menu->category,
-            'description' => $menu->description,
-            'image_path' => $menu->image_path,
-            'image_url' => $menu->imageUrl(),
+            'idMenu' => $menu->idMenu,
+            'id' => $menu->idMenu,
+            'nama' => $menu->nama,
+            'name' => $menu->nama,
+            'harga' => $menu->harga,
+            'price' => $menu->harga,
+            'kategori' => $menu->kategori,
+            'category' => $menu->kategori,
         ];
     }
 
@@ -115,22 +118,42 @@ class OrderController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function transactionProps(Transaction $transaction): array
+    private function transactionProps(Transaksi $transaksi): array
     {
         return [
-            'id' => $transaction->id,
-            'code' => $transaction->code,
-            'table_number' => $transaction->table_number,
-            'transaction_date' => $transaction->transaction_date->toDateString(),
-            'total_amount' => $transaction->total_amount,
-            'payment_status' => $transaction->payment_status,
-            'created_at' => $transaction->created_at?->toISOString(),
-            'items' => $transaction->items->map(fn ($item) => [
-                'id' => $item->id,
-                'menu_name' => $item->menu_name,
-                'unit_price' => $item->unit_price,
-                'quantity' => $item->quantity,
-                'subtotal' => $item->subtotal,
+            'idTransaksi' => $transaksi->idTransaksi,
+            'id' => $transaksi->idTransaksi,
+            'idAkun' => $transaksi->idAkun,
+            'tanggal' => $transaksi->tanggal?->toISOString(),
+            'noMeja' => $transaksi->noMeja,
+            'totalHarga' => $transaksi->totalHarga,
+            'statusPembayaran' => $transaksi->statusPembayaran,
+            // Alias lama untuk kompatibilitas frontend.
+            'code' => $transaksi->idTransaksi,
+            'table_number' => $transaksi->noMeja,
+            'transaction_date' => $transaksi->tanggal?->toDateString(),
+            'total_amount' => $transaksi->totalHarga,
+            'payment_status' => $transaksi->statusPembayaran,
+            'created_at' => $transaksi->tanggal?->toISOString(),
+            'detailTransaksi' => $transaksi->detailTransaksi->map(fn ($detail) => [
+                'idDetail' => $detail->idDetail,
+                'id' => $detail->idDetail,
+                'idTransaksi' => $detail->idTransaksi,
+                'idMenu' => $detail->idMenu,
+                'hargaSatuan' => $detail->hargaSatuan,
+                'jumlah' => $detail->jumlah,
+                'subtotal' => $detail->subtotal,
+                'menu_name' => $detail->menu?->nama,
+                'nama' => $detail->menu?->nama,
+                'unit_price' => $detail->hargaSatuan,
+                'quantity' => $detail->jumlah,
+            ])->all(),
+            'items' => $transaksi->detailTransaksi->map(fn ($detail) => [
+                'id' => $detail->idDetail,
+                'menu_name' => $detail->menu?->nama,
+                'unit_price' => $detail->hargaSatuan,
+                'quantity' => $detail->jumlah,
+                'subtotal' => $detail->subtotal,
             ])->all(),
         ];
     }

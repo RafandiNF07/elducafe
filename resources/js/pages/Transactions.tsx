@@ -3,31 +3,31 @@ import { X } from 'lucide-react';
 import { useState } from 'react';
 import AppShell from '../components/AppShell';
 import FlashToast from '../components/FlashToast';
+import { formatRupiah } from '../money';
 import type { PaginationLink, TransactionsPageProps } from '../types';
 
-const formatRupiah = (value: number): string =>
-    `Rp${new Intl.NumberFormat('id-ID').format(value)}`;
+const formatDate = (value: string | null): string =>
+    value === null
+        ? '—'
+        : new Date(`${value}T00:00:00`).toLocaleDateString('id-ID', {
+              day: '2-digit',
+              month: 'long',
+              year: 'numeric',
+          });
 
-const formatDate = (value: string): string =>
-    new Date(`${value}T00:00:00`).toLocaleDateString('id-ID', {
-        day: '2-digit',
-        month: 'long',
-        year: 'numeric',
-    });
-
-const formatDateTime = (value: string): string =>
-    new Date(value).toLocaleString('id-ID', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-    });
+const formatDateTime = (value: string | null): string =>
+    value === null
+        ? '—'
+        : new Date(value).toLocaleString('id-ID', {
+              day: '2-digit',
+              month: 'short',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+          });
 
 const paginationLabel = (link: PaginationLink): string =>
-    link.label
-        .replace('&laquo; Previous', 'Sebelumnya')
-        .replace('Next &raquo;', 'Berikutnya');
+    link.label.replace('&laquo; Previous', 'Sebelumnya').replace('Next &raquo;', 'Berikutnya');
 
 export default function Transactions({
     auth,
@@ -38,14 +38,13 @@ export default function Transactions({
     loadError,
 }: TransactionsPageProps) {
     const [dateInput, setDateInput] = useState(filterDate ?? '');
-    const isOwner = auth.user?.role === 'owner';
+    const isOwner = auth.user?.peran === 'Owner' || auth.user?.role === 'owner';
 
     const applyFilter = () => {
-        router.get(
-            '/transactions',
-            dateInput === '' ? {} : { date: dateInput },
-            { preserveState: true, preserveScroll: true }
-        );
+        router.get('/transactions', dateInput === '' ? {} : { date: dateInput }, {
+            preserveState: true,
+            preserveScroll: true,
+        });
     };
 
     const clearFilter = () => {
@@ -54,29 +53,30 @@ export default function Transactions({
     };
 
     const closeDetail = () => {
-        router.get(
-            '/transactions',
-            filterDate ? { date: filterDate } : {},
-            { preserveState: true, preserveScroll: true }
-        );
+        router.get('/transactions', filterDate ? { date: filterDate } : {}, {
+            preserveState: true,
+            preserveScroll: true,
+        });
     };
 
-    const detailHref = (id: number): string =>
-        filterDate ? `/transactions/${id}?date=${encodeURIComponent(filterDate)}` : `/transactions/${id}`;
+    const detailHref = (id: string): string =>
+        filterDate
+            ? `/transactions/${id}?date=${encodeURIComponent(filterDate)}`
+            : `/transactions/${id}`;
 
     const rows = transactions?.data ?? [];
 
     const detailPanel = selected && (
         <div className={isOwner ? 'owner-rwt-detail' : 'rwt-detail'}>
             <div className="rwt-detail-header">
-                <h3>{selected.code}</h3>
+                <h3>{selected.idTransaksi}</h3>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span
                         className={`badge ${
-                            selected.payment_status === 'Lunas' ? 'badge-green' : 'badge-orange'
+                            selected.statusPembayaran === 'Lunas' ? 'badge-green' : 'badge-orange'
                         }`}
                     >
-                        {selected.payment_status}
+                        {selected.statusPembayaran}
                     </span>
                     <button
                         type="button"
@@ -97,21 +97,21 @@ export default function Transactions({
             </div>
 
             <div className="rwt-detail-meja">
-                Meja {selected.table_number} · {formatDate(selected.transaction_date)}
+                Meja {selected.noMeja} · {formatDate(selected.tanggal?.slice(0, 10) ?? null)}
             </div>
 
             <div style={{ fontSize: 12, color: 'var(--gray-500)', marginBottom: 14 }}>
                 {selected.creator ? `Dicatat oleh ${selected.creator}` : 'Pembuat tidak tercatat'} ·{' '}
-                {formatDateTime(selected.created_at)}
+                {formatDateTime(selected.tanggal)}
             </div>
 
             <div className="rwt-items">
-                {selected.items.map((item) => (
-                    <div key={item.id} className="rwt-item">
+                {selected.detailTransaksi.map((item) => (
+                    <div key={item.idDetail} className="rwt-item">
                         <div className="rwt-item-left">
-                            <div className="ri-name">{item.menu_name}</div>
+                            <div className="ri-name">{item.nama}</div>
                             <div className="ri-qty">
-                                {item.quantity} x {formatRupiah(item.unit_price)}
+                                {item.jumlah} x {formatRupiah(item.hargaSatuan)}
                             </div>
                         </div>
                         <div className="rwt-item-price">{formatRupiah(item.subtotal)}</div>
@@ -121,7 +121,7 @@ export default function Transactions({
 
             <div className="rwt-total-row">
                 <span className="rwt-total-label">Total harga</span>
-                <span className="rwt-total-amount">{formatRupiah(selected.total_amount)}</span>
+                <span className="rwt-total-amount">{formatRupiah(selected.totalHarga)}</span>
             </div>
         </div>
     );
@@ -152,7 +152,12 @@ export default function Transactions({
                                 <div>
                                     <label
                                         htmlFor="history-date"
-                                        style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}
+                                        style={{
+                                            display: 'block',
+                                            fontSize: 12.5,
+                                            fontWeight: 700,
+                                            marginBottom: 6,
+                                        }}
                                     >
                                         Filter Tanggal (opsional)
                                     </label>
@@ -177,7 +182,10 @@ export default function Transactions({
 
                             <div className="owner-rwt">
                                 <div className="owner-rwt-left">
-                                    <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+                                    <div
+                                        className="card"
+                                        style={{ padding: 0, overflow: 'hidden' }}
+                                    >
                                         {rows.length === 0 ? (
                                             <div className="empty-state">
                                                 <div className="empty-icon">📭</div>
@@ -198,33 +206,63 @@ export default function Transactions({
                                                     <tbody>
                                                         {rows.map((transaction) => (
                                                             <tr
-                                                                key={transaction.id}
+                                                                key={transaction.idTransaksi}
                                                                 className={
-                                                                    selected?.id === transaction.id ? 'selected' : ''
+                                                                    selected?.idTransaksi ===
+                                                                    transaction.idTransaksi
+                                                                        ? 'selected'
+                                                                        : ''
                                                                 }
-                                                                onClick={() => router.get(detailHref(transaction.id))}
+                                                                onClick={() =>
+                                                                    router.get(
+                                                                        detailHref(
+                                                                            transaction.idTransaksi,
+                                                                        ),
+                                                                    )
+                                                                }
                                                                 onKeyDown={(event) => {
-                                                                    if (event.key === 'Enter' || event.key === ' ') {
+                                                                    if (
+                                                                        event.key === 'Enter' ||
+                                                                        event.key === ' '
+                                                                    ) {
                                                                         event.preventDefault();
-                                                                        router.get(detailHref(transaction.id));
+                                                                        router.get(
+                                                                            detailHref(
+                                                                                transaction.idTransaksi,
+                                                                            ),
+                                                                        );
                                                                     }
                                                                 }}
                                                                 role="button"
                                                                 tabIndex={0}
                                                             >
-                                                                <td>{transaction.code}</td>
-                                                                <td>{formatDate(transaction.transaction_date)}</td>
-                                                                <td>Meja {transaction.table_number}</td>
-                                                                <td>{formatRupiah(transaction.total_amount)}</td>
+                                                                <td>{transaction.idTransaksi}</td>
+                                                                <td>
+                                                                    {formatDate(
+                                                                        transaction.tanggal?.slice(
+                                                                            0,
+                                                                            10,
+                                                                        ) ?? null,
+                                                                    )}
+                                                                </td>
+                                                                <td>Meja {transaction.noMeja}</td>
+                                                                <td>
+                                                                    {formatRupiah(
+                                                                        transaction.totalHarga,
+                                                                    )}
+                                                                </td>
                                                                 <td>
                                                                     <span
                                                                         className={`badge ${
-                                                                            transaction.payment_status === 'Lunas'
+                                                                            transaction.statusPembayaran ===
+                                                                            'Lunas'
                                                                                 ? 'badge-green'
                                                                                 : 'badge-orange'
                                                                         }`}
                                                                     >
-                                                                        {transaction.payment_status}
+                                                                        {
+                                                                            transaction.statusPembayaran
+                                                                        }
                                                                     </span>
                                                                 </td>
                                                             </tr>
@@ -249,16 +287,26 @@ export default function Transactions({
                                             }}
                                         >
                                             <span>
-                                                Menampilkan {transactions.from ?? 0}–{transactions.to ?? 0} dari{' '}
-                                                {transactions.total} transaksi
+                                                Menampilkan {transactions.from ?? 0}–
+                                                {transactions.to ?? 0} dari {transactions.total}{' '}
+                                                transaksi
                                             </span>
-                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                            <div
+                                                style={{
+                                                    display: 'flex',
+                                                    flexWrap: 'wrap',
+                                                    gap: 6,
+                                                }}
+                                            >
                                                 {transactions.links.map((link, index) =>
                                                     link.url === null ? (
                                                         <span
                                                             key={`${link.label}-${index}`}
                                                             className="filter-tab"
-                                                            style={{ opacity: 0.5, cursor: 'not-allowed' }}
+                                                            style={{
+                                                                opacity: 0.5,
+                                                                cursor: 'not-allowed',
+                                                            }}
                                                         >
                                                             {paginationLabel(link)}
                                                         </span>
@@ -273,7 +321,7 @@ export default function Transactions({
                                                         >
                                                             {paginationLabel(link)}
                                                         </Link>
-                                                    )
+                                                    ),
                                                 )}
                                             </div>
                                         </div>
@@ -288,7 +336,10 @@ export default function Transactions({
                             <div className="rwt-left">
                                 <div className="rwt-header">
                                     <h2>Riwayat Transaksi</h2>
-                                    <p>Transaksi yang tersimpan, lengkap dengan status pembayarannya.</p>
+                                    <p>
+                                        Transaksi yang tersimpan, lengkap dengan status
+                                        pembayarannya.
+                                    </p>
                                 </div>
 
                                 <div
@@ -304,7 +355,12 @@ export default function Transactions({
                                     <div>
                                         <label
                                             htmlFor="history-date"
-                                            style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}
+                                            style={{
+                                                display: 'block',
+                                                fontSize: 12.5,
+                                                fontWeight: 700,
+                                                marginBottom: 6,
+                                            }}
                                         >
                                             Filter Tanggal (opsional)
                                         </label>
@@ -317,10 +373,18 @@ export default function Transactions({
                                             style={{ width: 190 }}
                                         />
                                     </div>
-                                    <button type="button" className="btn-tambah" onClick={applyFilter}>
+                                    <button
+                                        type="button"
+                                        className="btn-tambah"
+                                        onClick={applyFilter}
+                                    >
                                         Terapkan
                                     </button>
-                                    <button type="button" className="btn-ubah" onClick={clearFilter}>
+                                    <button
+                                        type="button"
+                                        className="btn-ubah"
+                                        onClick={clearFilter}
+                                    >
                                         Tampilkan Semua
                                     </button>
                                 </div>
@@ -340,35 +404,44 @@ export default function Transactions({
                                     ) : (
                                         rows.map((transaction) => (
                                             <Link
-                                                key={transaction.id}
-                                                href={detailHref(transaction.id)}
+                                                key={transaction.idTransaksi}
+                                                href={detailHref(transaction.idTransaksi)}
                                                 preserveScroll
                                                 preserveState
                                                 className={`rwt-card ${
-                                                    selected?.id === transaction.id ? 'selected' : ''
+                                                    selected?.idTransaksi ===
+                                                    transaction.idTransaksi
+                                                        ? 'selected'
+                                                        : ''
                                                 }`}
                                                 style={{ textDecoration: 'none', color: 'inherit' }}
                                             >
                                                 <div className="rwt-card-row">
                                                     <div>
-                                                        <div className="rwt-card-id">{transaction.code}</div>
+                                                        <div className="rwt-card-id">
+                                                            {transaction.idTransaksi}
+                                                        </div>
                                                         <div className="rwt-card-table">
-                                                            Meja {transaction.table_number} ·{' '}
-                                                            {formatDate(transaction.transaction_date)}
+                                                            Meja {transaction.noMeja} ·{' '}
+                                                            {formatDate(
+                                                                transaction.tanggal?.slice(0, 10) ??
+                                                                    null,
+                                                            )}
                                                         </div>
                                                     </div>
                                                     <div className="rwt-card-right">
                                                         <div className="rwt-card-amount">
-                                                            {formatRupiah(transaction.total_amount)}
+                                                            {formatRupiah(transaction.totalHarga)}
                                                         </div>
                                                         <span
                                                             className={`badge ${
-                                                                transaction.payment_status === 'Lunas'
+                                                                transaction.statusPembayaran ===
+                                                                'Lunas'
                                                                     ? 'badge-green'
                                                                     : 'badge-orange'
                                                             }`}
                                                         >
-                                                            {transaction.payment_status}
+                                                            {transaction.statusPembayaran}
                                                         </span>
                                                     </div>
                                                 </div>
@@ -390,8 +463,9 @@ export default function Transactions({
                                         }}
                                     >
                                         <span>
-                                            Menampilkan {transactions.from ?? 0}–{transactions.to ?? 0} dari{' '}
-                                            {transactions.total} transaksi
+                                            Menampilkan {transactions.from ?? 0}–
+                                            {transactions.to ?? 0} dari {transactions.total}{' '}
+                                            transaksi
                                         </span>
                                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                                             {transactions.links.map((link, index) =>
@@ -399,7 +473,10 @@ export default function Transactions({
                                                     <span
                                                         key={`${link.label}-${index}`}
                                                         className="filter-tab"
-                                                        style={{ opacity: 0.5, cursor: 'not-allowed' }}
+                                                        style={{
+                                                            opacity: 0.5,
+                                                            cursor: 'not-allowed',
+                                                        }}
                                                     >
                                                         {paginationLabel(link)}
                                                     </span>
@@ -414,7 +491,7 @@ export default function Transactions({
                                                     >
                                                         {paginationLabel(link)}
                                                     </Link>
-                                                )
+                                                ),
                                             )}
                                         </div>
                                     </div>
