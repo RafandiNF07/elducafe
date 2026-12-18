@@ -22,21 +22,17 @@ class PaymentController extends Controller
      */
     public function index(): Response
     {
-        try {
-            $transactions = $this->sistem->ambilDaftarTransaksi()
-                ->map(fn (Transaksi $transaksi) => $this->transactionProps($transaksi));
-        } catch (Throwable $exception) {
-            report($exception);
+        return $this->renderPayments();
+    }
 
-            return Inertia::render('HalamanStatusPembayaran', [
-                'transactions' => [],
-                'loadError' => 'Daftar transaksi tidak dapat ditampilkan untuk sementara waktu…',
-            ]);
-        }
-
-        return Inertia::render('HalamanStatusPembayaran', [
-            'transactions' => $transactions,
-        ]);
+    /**
+     * Display the selected transaction's details on demand (UC-04 sd 19–22).
+     */
+    public function show(Transaksi $transaksi): Response
+    {
+        return $this->renderPayments(
+            $this->sistem->ambilDetailTransaksi($transaksi->idTransaksi),
+        );
     }
 
     /**
@@ -66,11 +62,35 @@ class PaymentController extends Controller
     }
 
     /**
-     * Map transaction model to props for Inertia.
+     * Render the payment list, optionally with one selected transaction's detail.
+     */
+    private function renderPayments(?Transaksi $selected = null): Response
+    {
+        try {
+            $transactions = $this->sistem->ambilDaftarTransaksi()
+                ->map(fn (Transaksi $transaksi) => $this->transactionListProps($transaksi));
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return Inertia::render('HalamanStatusPembayaran', [
+                'transactions' => [],
+                'selected' => $selected !== null ? $this->transactionDetailProps($selected) : null,
+                'loadError' => 'Daftar transaksi tidak dapat ditampilkan untuk sementara waktu…',
+            ]);
+        }
+
+        return Inertia::render('HalamanStatusPembayaran', [
+            'transactions' => $transactions,
+            'selected' => $selected !== null ? $this->transactionDetailProps($selected) : null,
+        ]);
+    }
+
+    /**
+     * Map summary transaction fields for list rendering without loading item details.
      *
      * @return array<string, mixed>
      */
-    private function transactionProps(Transaksi $transaksi): array
+    private function transactionListProps(Transaksi $transaksi): array
     {
         return [
             'idTransaksi' => $transaksi->idTransaksi,
@@ -87,6 +107,18 @@ class PaymentController extends Controller
             'payment_status' => $transaksi->statusPembayaran,
             'created_at' => $transaksi->tanggal?->toISOString(),
             'creator' => $transaksi->akun?->username,
+        ];
+    }
+
+    /**
+     * Map full transaction model including line items for the detail panel.
+     *
+     * @return array<string, mixed>
+     */
+    private function transactionDetailProps(Transaksi $transaksi): array
+    {
+        return [
+            ...$this->transactionListProps($transaksi),
             'detailTransaksi' => $transaksi->detailTransaksi->map(fn ($detail) => [
                 'idDetail' => $detail->idDetail,
                 'id' => $detail->idDetail,

@@ -197,7 +197,7 @@ class Transaksi extends Model
     public static function ambilSemuaTransaksi(): Collection
     {
         return self::query()
-            ->with(['detailTransaksi.menu', 'akun'])
+            ->with('akun')
             ->latest('tanggal')
             ->get();
     }

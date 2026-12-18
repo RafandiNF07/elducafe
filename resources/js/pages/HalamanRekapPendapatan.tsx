@@ -1,140 +1,141 @@
-import { Head } from '@inertiajs/react';
-import { Calendar, CheckCircle, Clock, Receipt } from 'lucide-react';
+import { Head, router } from '@inertiajs/react';
 import AppShell from '../components/AppShell';
+import EmptyState from '../components/EmptyState';
 import FlashToast from '../components/FlashToast';
+import Icon from '../components/Icon';
+import PageHeader from '../components/PageHeader';
+import StatusBadge from '../components/StatusBadge';
 import { formatRupiah } from '../money';
 import type { ReportsDailyPageProps } from '../types';
 
-const formatDate = (value: string): string =>
-    new Date(`${value}T00:00:00+07:00`).toLocaleDateString('id-ID', {
-        weekday: 'long',
-        day: '2-digit',
-        month: 'long',
-        year: 'numeric',
-        timeZone: 'Asia/Jakarta',
-    });
+export default function HalamanRekapPendapatan({
+    auth,
+    flash,
+    summary,
+    transactions,
+    loadError,
+}: ReportsDailyPageProps) {
+    const paidCount = transactions.filter(
+        (transaction) => transaction.statusPembayaran === 'Lunas',
+    ).length;
+    const unpaidCount = transactions.length - paidCount;
+    const hasTransactions = (summary?.transaction_count ?? 0) > 0;
 
-export default function HalamanRekapPendapatan({ auth, flash, summary, loadError }: ReportsDailyPageProps) {
     return (
         <>
             <Head title="Rekapitulasi | ELDU-SAJI" />
 
             {auth.user && (
                 <AppShell user={auth.user} active="rekap">
-                    <div id="rekap-page">
-                        <div className="page-header-row">
-                            <div>
-                                <h1 style={{ fontSize: 22, fontWeight: 800, marginBottom: 2 }}>
-                                    Rekapitulasi Pendapatan
-                                </h1>
-                                <p style={{ fontSize: 13, color: 'var(--gray-500)' }}>
-                                    {summary
-                                        ? `${formatDate(summary.date)}. Dihitung dari seluruh transaksi hari ini.`
-                                        : 'Ringkasan nilai transaksi hari berjalan (WIB).'}
-                                </p>
+                    <PageHeader
+                        title="Rekapitulasi Pendapatan"
+                        subtitle="Ringkasan dihitung dari transaksi pada hari berjalan."
+                        action={
+                            <div className="date-pill">
+                                <Icon name="calendar" size={16} /> Hari ini
                             </div>
+                        }
+                    />
 
-                            {summary && (
-                                <div className="date-btn" style={{ cursor: 'default' }}>
-                                    <Calendar size={14} />
-                                    Hari ini
-                                </div>
-                            )}
+                    {loadError && (
+                        <div className="alert error" role="alert">
+                            {loadError}
                         </div>
+                    )}
 
-                        {loadError && <p className="field-error">{loadError}</p>}
-
-                        {summary && (
-                            <>
-                                {summary.transaction_count === 0 && (
-                                    <div
-                                        className="card"
-                                        style={{
-                                            border: '1.5px dashed var(--gray-300)',
-                                            background: 'var(--gray-50)',
-                                            marginBottom: 20,
-                                            fontSize: 13,
-                                            color: 'var(--gray-600)',
-                                        }}
-                                    >
-                                        Belum ada transaksi pada hari ini. Ketiga nilai rekapitulasi
-                                        ditampilkan Rp0.
+                    {summary && (
+                        <>
+                            <section className="stat-grid">
+                                <article className="stat-card blue">
+                                    <span>Total nilai seluruh transaksi</span>
+                                    <div className="stat-icon">
+                                        <Icon name="receipt" size={20} />
                                     </div>
-                                )}
+                                    <strong>{formatRupiah(summary.total_amount)}</strong>
+                                    <small>
+                                        {hasTransactions
+                                            ? `${summary.transaction_count} transaksi tercatat`
+                                            : 'Belum ada transaksi pada hari ini'}
+                                    </small>
+                                </article>
 
-                                <div className="rekap-summary">
-                                    <div className="rekap-card blue">
-                                        <div className="rekap-card-header">
-                                            <span className="rekap-card-title">
-                                                Total Nilai Transaksi
-                                            </span>
-                                            <div className="rekap-card-icon">
-                                                <Receipt size={16} color="white" />
-                                            </div>
-                                        </div>
-                                        <div className="rekap-amount">
-                                            {formatRupiah(summary.total_amount)}
-                                        </div>
-                                        <div className="rekap-sub">
-                                            {summary.transaction_count} transaksi tercatat
-                                        </div>
+                                <article className="stat-card">
+                                    <span>Total pembayaran Lunas</span>
+                                    <div className="stat-icon green">
+                                        <Icon name="check" size={20} />
                                     </div>
+                                    <strong>{formatRupiah(summary.paid_amount)}</strong>
+                                    <small>
+                                        {hasTransactions
+                                            ? `${paidCount} transaksi lunas`
+                                            : 'Belum ada transaksi pada hari ini'}
+                                    </small>
+                                </article>
 
-                                    <div className="rekap-card">
-                                        <div className="rekap-card-header">
-                                            <span
-                                                className="rekap-card-title"
-                                                style={{ color: 'var(--gray-500)' }}
-                                            >
-                                                Total Lunas
-                                            </span>
-                                            <div className="rekap-card-icon gray">
-                                                <CheckCircle size={16} color="#16A34A" />
-                                            </div>
-                                        </div>
-                                        <div
-                                            className="rekap-amount"
-                                            style={{ color: 'var(--gray-900)' }}
+                                <article className="stat-card">
+                                    <span>Total pembayaran Belum Lunas</span>
+                                    <div className="stat-icon amber">
+                                        <Icon name="clock" size={20} />
+                                    </div>
+                                    <strong>{formatRupiah(summary.unpaid_amount)}</strong>
+                                    <small>
+                                        {hasTransactions
+                                            ? `${unpaidCount} transaksi menunggu`
+                                            : 'Belum ada transaksi pada hari ini'}
+                                    </small>
+                                </article>
+                            </section>
+
+                            <section className="dashboard-grid rekap-list">
+                                <article className="card today-card">
+                                    <div className="card-title-row">
+                                        <h2>Transaksi hari ini</h2>
+                                        <button
+                                            type="button"
+                                            className="text-button"
+                                            onClick={() => router.visit('/transactions')}
                                         >
-                                            {formatRupiah(summary.paid_amount)}
-                                        </div>
-                                        <div
-                                            className="rekap-sub"
-                                            style={{ color: 'var(--gray-500)' }}
-                                        >
-                                            Transaksi berstatus Lunas
-                                        </div>
+                                            Lihat semua
+                                        </button>
                                     </div>
 
-                                    <div className="rekap-card">
-                                        <div className="rekap-card-header">
-                                            <span
-                                                className="rekap-card-title"
-                                                style={{ color: 'var(--gray-500)' }}
-                                            >
-                                                Total Belum Lunas
-                                            </span>
-                                            <div className="rekap-card-icon gray">
-                                                <Clock size={16} color="#D97706" />
-                                            </div>
+                                    {transactions.length > 0 ? (
+                                        <div className="today-list">
+                                            {transactions.map((transaction) => (
+                                                <button
+                                                    key={transaction.idTransaksi}
+                                                    type="button"
+                                                    className="today-row"
+                                                    onClick={() => router.visit('/transactions')}
+                                                >
+                                                    <span>
+                                                        <b>{transaction.idTransaksi}</b>
+                                                        <small>Meja {transaction.noMeja}</small>
+                                                    </span>
+                                                    <span>
+                                                        <b>{formatRupiah(transaction.totalHarga)}</b>
+                                                        <StatusBadge
+                                                            status={transaction.statusPembayaran}
+                                                        />
+                                                    </span>
+                                                </button>
+                                            ))}
                                         </div>
-                                        <div
-                                            className="rekap-amount"
-                                            style={{ color: 'var(--gray-900)' }}
-                                        >
-                                            {formatRupiah(summary.unpaid_amount)}
-                                        </div>
-                                        <div
-                                            className="rekap-sub"
-                                            style={{ color: 'var(--gray-500)' }}
-                                        >
-                                            Transaksi berstatus Belum Lunas
-                                        </div>
+                                    ) : (
+                                        <EmptyState
+                                            title="Belum ada transaksi pada hari ini"
+                                            text="Informasi rekapitulasi akan muncul setelah ada transaksi hari ini."
+                                        />
+                                    )}
+
+                                    <div className="today-total">
+                                        <span>Total</span>
+                                        <b>{formatRupiah(summary.total_amount)}</b>
                                     </div>
-                                </div>
-                            </>
-                        )}
-                    </div>
+                                </article>
+                            </section>
+                        </>
+                    )}
                 </AppShell>
             )}
 

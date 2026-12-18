@@ -28,7 +28,8 @@ it('menampilkan riwayat transaksi untuk owner dan pegawai', function (string $ro
             ->where('transactions.0.code', 'TRX001')
             ->where('transactions.0.table_number', 8)
             ->where('transactions.0.total_amount', '40000.00')
-            ->where('transactions.0.items.0.menu_name', 'Nasi Goreng')
+            ->missing('transactions.0.detailTransaksi')
+            ->missing('transactions.0.items')
             ->where('selected', null)
         );
 })->with(['owner', 'pegawai']);

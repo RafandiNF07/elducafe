@@ -1,8 +1,11 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import AppShell from '../components/AppShell';
+import EmptyState from '../components/EmptyState';
 import FlashToast from '../components/FlashToast';
+import Icon from '../components/Icon';
+import PageHeader from '../components/PageHeader';
+import Segments from '../components/Segments';
 import { formatRupiah } from '../money';
 import type { MenuItem, SharedProps } from '../types';
 
@@ -11,29 +14,26 @@ interface MenusProps extends SharedProps {
     editing?: MenuItem | null;
 }
 
-const categoryEmoji: Record<string, string> = {
-    Makanan: '🍱',
-    Minuman: '🥤',
-};
+type Category = 'Makanan' | 'Minuman';
+type ModalMode = 'create' | 'edit' | null;
+
+const priceInputValue = (value: string | undefined): string =>
+    (value ?? '').replace(/\.00$/, '').replace(/[^\d]/g, '');
 
 export default function HalamanKelolaMenu({ auth, flash, errors, menus, editing }: MenusProps) {
-    const [modal, setModal] = useState<'create' | 'edit' | null>(editing ? 'edit' : null);
+    const [modal, setModal] = useState<ModalMode>(editing ? 'edit' : null);
     const [menuBeingEdited, setMenuBeingEdited] = useState<MenuItem | null>(editing ?? null);
     const [menuToDelete, setMenuToDelete] = useState<MenuItem | null>(null);
-    const [search, setSearch] = useState('');
-    const [categoryFilter, setCategoryFilter] = useState<'Semua' | 'Makanan' | 'Minuman'>('Semua');
+    const [categoryFilter, setCategoryFilter] = useState<'Semua' | Category>('Semua');
 
-    const filteredMenus = menus.filter((menu) => {
-        const matchesCategory = categoryFilter === 'Semua' || menu.kategori === categoryFilter;
-        const matchesSearch = menu.nama.toLowerCase().includes(search.trim().toLowerCase());
-
-        return matchesCategory && matchesSearch;
-    });
+    const filteredMenus = menus.filter(
+        (menu) => categoryFilter === 'Semua' || menu.kategori === categoryFilter,
+    );
 
     const form = useForm({
         nama: editing?.nama ?? '',
-        harga: editing?.harga ?? '',
-        kategori: editing?.kategori ?? 'Makanan',
+        harga: priceInputValue(editing?.harga),
+        kategori: (editing?.kategori ?? 'Makanan') as Category,
     });
 
     const openCreate = () => {
@@ -52,7 +52,7 @@ export default function HalamanKelolaMenu({ auth, flash, errors, menus, editing 
         setModal('edit');
         form.setData({
             nama: menu.nama,
-            harga: menu.harga,
+            harga: priceInputValue(menu.harga),
             kategori: menu.kategori,
         });
         form.clearErrors();
@@ -101,280 +101,223 @@ export default function HalamanKelolaMenu({ auth, flash, errors, menus, editing 
         }
     };
 
+    const menuError = errors.menu;
+
     return (
         <>
             <Head title="Kelola Menu | ELDU-SAJI" />
 
             {auth.user && (
                 <AppShell user={auth.user} active="menu">
-                    <div id="menu-page">
-                        <div className="page-header-row">
-                            <div>
-                                <h1 style={{ fontSize: 22, fontWeight: 800, marginBottom: 2 }}>
-                                    Kelola Data Menu
-                                </h1>
-                                <p style={{ fontSize: 13, color: 'var(--gray-500)' }}>
-                                    Tambah, ubah, atau hapus menu makanan dan minuman yang tampil di
-                                    halaman kasir.
-                                </p>
-                            </div>
-                            <button type="button" className="btn-tambah" onClick={openCreate}>
-                                <Plus size={16} />
+                    <PageHeader
+                        title="Kelola Data Menu"
+                        subtitle="Tambah, ubah, atau hapus menu makanan dan minuman yang tampil di halaman kasir."
+                        action={
+                            <button type="button" className="primary header-button" onClick={openCreate}>
+                                <Icon name="plus" size={17} />
                                 Tambah Menu
                             </button>
+                        }
+                    />
+
+                    {menuError && !modal && (
+                        <div className="alert error" role="alert">
+                            {menuError}
+                        </div>
+                    )}
+
+                    <section className="card menu-table-card">
+                        <div className="table-toolbar">
+                            <Segments
+                                value={categoryFilter}
+                                options={['Semua', 'Makanan', 'Minuman']}
+                                onChange={(value) => setCategoryFilter(value as 'Semua' | Category)}
+                            />
+                            <span>{filteredMenus.length} menu</span>
                         </div>
 
-                        {errors.menu && (
-                            <p className="field-error" role="alert" style={{ marginBottom: 12 }}>
-                                {errors.menu}
-                            </p>
+                        <div className="menu-table">
+                            <div className="menu-row menu-head">
+                                <span>Nama menu</span>
+                                <span>Kategori</span>
+                                <span>Harga</span>
+                                <span>Aksi</span>
+                            </div>
+
+                            {filteredMenus.map((menu) => (
+                                <div key={menu.idMenu} className="menu-row">
+                                    <strong>{menu.nama}</strong>
+                                    <span>
+                                        <i
+                                            className={`category-chip ${
+                                                menu.kategori === 'Minuman' ? 'drink' : ''
+                                            }`}
+                                        >
+                                            {menu.kategori}
+                                        </i>
+                                    </span>
+                                    <b>{formatRupiah(menu.harga)}</b>
+                                    <span className="row-actions">
+                                        <button type="button" onClick={() => openEdit(menu)}>
+                                            Ubah
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="danger-outline"
+                                            onClick={() => setMenuToDelete(menu)}
+                                        >
+                                            Hapus
+                                        </button>
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+
+                        {filteredMenus.length === 0 && (
+                            <EmptyState
+                                title={menus.length === 0 ? 'Belum ada menu' : 'Menu tidak ditemukan'}
+                                text={
+                                    menus.length === 0
+                                        ? 'Klik tombol Tambah Menu untuk membuat menu pertama.'
+                                        : 'Coba kategori lain atau tambahkan menu baru.'
+                                }
+                            />
                         )}
+                    </section>
 
+                    {modal !== null && (
                         <div
-                            style={{
-                                display: 'flex',
-                                flexWrap: 'wrap',
-                                alignItems: 'center',
-                                gap: 10,
-                                marginBottom: 16,
-                            }}
+                            className="modal-backdrop"
+                            role="presentation"
+                            onMouseDown={closeModal}
                         >
-                            <div className="search-wrap" style={{ flex: 1, minWidth: 220 }}>
-                                <Search size={16} />
-                                <input
-                                    className="search-input"
-                                    type="search"
-                                    value={search}
-                                    onChange={(event) => setSearch(event.target.value)}
-                                    placeholder="Cari menu..."
-                                    aria-label="Cari menu"
-                                />
-                            </div>
-                            <div className="filter-tabs">
-                                {(['Semua', 'Makanan', 'Minuman'] as const).map((category) => (
-                                    <button
-                                        key={category}
-                                        type="button"
-                                        className={`filter-tab ${categoryFilter === category ? 'active' : ''}`}
-                                        onClick={() => setCategoryFilter(category)}
-                                        aria-pressed={categoryFilter === category}
-                                    >
-                                        {category}
-                                    </button>
-                                ))}
-                            </div>
-                            <span style={{ fontSize: 13, color: 'var(--gray-500)' }}>
-                                {filteredMenus.length} menu
-                            </span>
-                        </div>
+                            <form
+                                className="modal menu-modal"
+                                onSubmit={(event) => {
+                                    event.preventDefault();
+                                    submitCreate();
+                                }}
+                                onMouseDown={(event) => event.stopPropagation()}
+                            >
+                                <h2>{modal === 'create' ? 'Tambah Menu' : 'Ubah Menu'}</h2>
+                                <p>
+                                    {modal === 'create'
+                                        ? 'Isi nama, kategori, dan harga menu baru.'
+                                        : 'Perbarui informasi menu yang dipilih.'}
+                                </p>
 
-                        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-                            {menus.length === 0 ? (
-                                <div className="empty-state">
-                                    <div className="empty-icon">🍽️</div>
-                                    <p>
-                                        Belum ada menu. Klik tombol "Tambah Menu" untuk membuat menu
-                                        pertama.
-                                    </p>
-                                </div>
-                            ) : filteredMenus.length === 0 ? (
-                                <div className="empty-state">
-                                    <div className="empty-icon">🔍</div>
-                                    <p>Menu tidak ditemukan. Coba kata kunci atau kategori lain.</p>
-                                </div>
-                            ) : (
-                                <div style={{ overflowX: 'auto' }}>
-                                    <table className="menu-table">
-                                        <thead>
-                                            <tr>
-                                                <th>NAMA MENU</th>
-                                                <th>KATEGORI</th>
-                                                <th>HARGA</th>
-                                                <th>AKSI</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {filteredMenus.map((menu) => (
-                                                <tr key={menu.idMenu}>
-                                                    <td>
-                                                        <div
-                                                            style={{
-                                                                display: 'flex',
-                                                                alignItems: 'center',
-                                                                gap: 12,
-                                                            }}
-                                                        >
-                                                            <div className="menu-table-thumb">
-                                                                {categoryEmoji[menu.kategori] ??
-                                                                    '🍽️'}
-                                                            </div>
-                                                            <div>
-                                                                <div className="menu-name-cell">
-                                                                    {menu.nama}
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    </td>
-                                                    <td>
-                                                        <span
-                                                            className={`cat-badge ${
-                                                                menu.kategori === 'Minuman'
-                                                                    ? 'minuman'
-                                                                    : ''
-                                                            }`}
-                                                        >
-                                                            {menu.kategori}
-                                                        </span>
-                                                    </td>
-                                                    <td>{formatRupiah(menu.harga)}</td>
-                                                    <td>
-                                                        <button
-                                                            type="button"
-                                                            className="btn-ubah"
-                                                            onClick={() => openEdit(menu)}
-                                                        >
-                                                            Ubah
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            className="btn-hapus"
-                                                            onClick={() => setMenuToDelete(menu)}
-                                                        >
-                                                            Hapus
-                                                        </button>
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                </AppShell>
-            )}
+                                {menuError && (
+                                    <div className="alert error" role="alert">
+                                        {menuError}
+                                    </div>
+                                )}
 
-            {modal !== null && (
-                <div
-                    className="modal-overlay"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="menu-modal-title"
-                >
-                    <div className="modal" style={{ maxHeight: '90vh', overflowY: 'auto' }}>
-                        <h3 id="menu-modal-title">
-                            {modal === 'create' ? 'Tambah Menu' : 'Ubah Menu'}
-                        </h3>
-
-                        <form
-                            onSubmit={(event) => {
-                                event.preventDefault();
-                                submitCreate();
-                            }}
-                        >
-                            <div className="form-group">
-                                <label htmlFor="menu-name">Nama Menu</label>
+                                <label htmlFor="menu-name">Nama menu</label>
                                 <input
                                     id="menu-name"
                                     name="nama"
                                     type="text"
-                                    required
                                     autoFocus
                                     maxLength={100}
                                     autoComplete="off"
+                                    className={errors.nama ? 'invalid' : ''}
                                     value={form.data.nama}
                                     onChange={(event) => form.setData('nama', event.target.value)}
-                                    placeholder="Contoh: Nasi Goreng Spesial"
+                                    placeholder="Contoh: Teh Tarik"
                                 />
-                                {errors.nama && <p className="field-error">{errors.nama}</p>}
-                            </div>
+                                {errors.nama && <span className="field-error">{errors.nama}</span>}
 
-                            <div className="form-group">
-                                <label htmlFor="menu-category">Kategori</label>
-                                <select
-                                    id="menu-category"
-                                    name="kategori"
-                                    required
+                                <label>Kategori</label>
+                                <Segments
                                     value={form.data.kategori}
-                                    onChange={(event) =>
-                                        form.setData(
-                                            'kategori',
-                                            event.target.value as 'Makanan' | 'Minuman',
-                                        )
-                                    }
-                                >
-                                    <option value="Makanan">Makanan</option>
-                                    <option value="Minuman">Minuman</option>
-                                </select>
-                                {errors.kategori && (
-                                    <p className="field-error">{errors.kategori}</p>
-                                )}
-                            </div>
-
-                            <div className="form-group">
-                                <label htmlFor="menu-price">Harga (Rp)</label>
-                                <input
-                                    id="menu-price"
-                                    name="harga"
-                                    type="number"
-                                    min={0.01}
-                                    step="0.01"
-                                    required
-                                    value={form.data.harga}
-                                    onChange={(event) => form.setData('harga', event.target.value)}
-                                    placeholder="Contoh: 15000"
+                                    options={['Makanan', 'Minuman']}
+                                    onChange={(value) => form.setData('kategori', value as Category)}
                                 />
-                                {errors.harga && <p className="field-error">{errors.harga}</p>}
-                            </div>
+                                {errors.kategori && (
+                                    <span className="field-error">{errors.kategori}</span>
+                                )}
 
-                            <div className="modal-actions">
-                                <button type="button" className="btn-cancel" onClick={closeModal}>
-                                    Batal
-                                </button>
-                                <button
-                                    type="submit"
-                                    className="btn-save"
-                                    disabled={form.processing}
-                                >
-                                    {form.processing ? 'Menyimpan…' : 'Simpan'}
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
+                                <label htmlFor="menu-price">Harga</label>
+                                <div className={`price-input ${errors.harga ? 'invalid' : ''}`}>
+                                    <span>Rp</span>
+                                    <input
+                                        id="menu-price"
+                                        name="harga"
+                                        inputMode="numeric"
+                                        value={form.data.harga}
+                                        onChange={(event) =>
+                                            form.setData(
+                                                'harga',
+                                                event.target.value.replace(/\D/g, ''),
+                                            )
+                                        }
+                                        placeholder="0"
+                                    />
+                                </div>
+                                {errors.harga && <span className="field-error">{errors.harga}</span>}
 
-            {menuToDelete && (
-                <div
-                    className="modal-overlay"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="delete-modal-title"
-                >
-                    <div className="modal confirm-modal">
-                        <h3 id="delete-modal-title">Konfirmasi Hapus</h3>
-                        <p style={{ fontSize: 14, color: 'var(--gray-600)', marginBottom: 24 }}>
-                            Apakah Anda yakin ingin menghapus menu "{menuToDelete.nama}"?
-                        </p>
-                        <div className="modal-actions">
-                            <button
-                                type="button"
-                                className="btn-cancel"
-                                onClick={() => setMenuToDelete(null)}
-                            >
-                                Batal
-                            </button>
-                            <button
-                                type="button"
-                                className="btn-danger"
-                                onClick={submitDelete}
-                                disabled={form.processing}
-                            >
-                                {form.processing ? 'Memproses…' : 'Konfirmasi'}
-                            </button>
+                                <div className="modal-actions">
+                                    <button
+                                        type="button"
+                                        className="secondary"
+                                        onClick={closeModal}
+                                    >
+                                        Batal
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        className="primary"
+                                        disabled={form.processing}
+                                    >
+                                        Simpan
+                                    </button>
+                                </div>
+                            </form>
                         </div>
-                    </div>
-                </div>
+                    )}
+
+                    {menuToDelete && (
+                        <div
+                            className="modal-backdrop"
+                            role="presentation"
+                            onMouseDown={() => setMenuToDelete(null)}
+                        >
+                            <div
+                                className="modal confirm-modal"
+                                role="dialog"
+                                aria-modal="true"
+                                aria-labelledby="delete-modal-title"
+                                onMouseDown={(event) => event.stopPropagation()}
+                            >
+                                <div className="danger-icon">
+                                    <Icon name="trash" size={23} />
+                                </div>
+                                <h2 id="delete-modal-title">Hapus menu {menuToDelete.nama}?</h2>
+                                <p>
+                                    Menu yang dihapus tidak akan tampil lagi di halaman kasir.
+                                    Tindakan ini tidak dapat dibatalkan.
+                                </p>
+                                <div className="modal-actions">
+                                    <button
+                                        type="button"
+                                        className="secondary"
+                                        onClick={() => setMenuToDelete(null)}
+                                    >
+                                        Batal
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="danger"
+                                        onClick={submitDelete}
+                                        disabled={form.processing}
+                                    >
+                                        Konfirmasi
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </AppShell>
             )}
 
             <FlashToast success={flash.success} error={flash.error} />

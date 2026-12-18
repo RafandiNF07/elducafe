@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\LoginRequest;
-use App\Models\Akun;
 use App\Services\Sistem;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -72,7 +71,7 @@ class AuthController extends Controller
      */
     public function destroy(Request $request): RedirectResponse
     {
-        Akun::akhiriSesi((int) $request->user()->getKey());
+        $this->sistem->logout((int) $request->user()->getKey());
 
         return redirect()
             ->route('login')

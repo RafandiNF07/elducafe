@@ -17,9 +17,7 @@ class ReportService
     {
         $date ??= now('Asia/Jakarta')->toDateString();
 
-        return Transaksi::query()
-            ->onDate($date)
-            ->get();
+        return Transaksi::ambilTransaksiByTanggal($date);
     }
 
     /**

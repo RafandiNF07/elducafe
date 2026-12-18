@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Exceptions\RekapDataException;
+use App\Exceptions\RekapPerhitunganException;
 use App\Models\Akun;
 use App\Models\Menu;
 use App\Models\Transaksi;
@@ -10,6 +12,8 @@ use DateTimeInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
+use Throwable;
+use UnexpectedValueException;
 
 /**
  * Klasse control Sistem pada class diagram.
@@ -25,6 +29,7 @@ class Sistem
     public function __construct(
         private readonly OrderService $orderService,
         private readonly PaymentService $paymentService,
+        private readonly ReportService $reportService,
     ) {}
 
     /**
@@ -300,7 +305,7 @@ class Sistem
     /**
      * ambilRekapPendapatan(tanggal)
      *
-     * @return array{date: string, total_amount: string, paid_amount: string, unpaid_amount: string, transaction_count: int}
+     * @return array{date: string, total_amount: string, paid_amount: string, unpaid_amount: string, transaction_count: int, transactions: Collection<int, Transaksi>}
      */
     public function ambilRekapPendapatan(DateTimeInterface|string $tanggal): array
     {
@@ -308,45 +313,50 @@ class Sistem
             ? $tanggal->format('Y-m-d')
             : $tanggal;
 
-        $daftarTransaksi = Transaksi::ambilTransaksiByTanggal($date);
-        $this->periksaStatusPembayaran($daftarTransaksi);
+        try {
+            $daftarTransaksi = $this->reportService->dailyTransactions($date);
+        } catch (Throwable $exception) {
+            throw new RekapDataException(
+                'Rekapitulasi pendapatan gagal diambil. Silakan coba lagi.',
+                previous: $exception,
+            );
+        }
 
-        if ($daftarTransaksi->isEmpty()) {
+        try {
+            if ($daftarTransaksi->isEmpty()) {
+                $nol = $this->tetapkanNilaiNol();
+
+                return [
+                    'date' => $date,
+                    'total_amount' => $nol,
+                    'paid_amount' => $nol,
+                    'unpaid_amount' => $nol,
+                    'transaction_count' => 0,
+                    'transactions' => $daftarTransaksi,
+                ];
+            }
+
+            if (! $this->periksaStatusPembayaran($daftarTransaksi)) {
+                throw new UnexpectedValueException('Status pembayaran transaksi tidak valid.');
+            }
+
             return [
                 'date' => $date,
-                'total_amount' => $this->tetapkanNilaiNol(),
-                'paid_amount' => $this->tetapkanNilaiNol(),
-                'unpaid_amount' => $this->tetapkanNilaiNol(),
-                'transaction_count' => 0,
+                ...$this->reportService->summarize($daftarTransaksi),
+                'transactions' => $daftarTransaksi,
             ];
+        } catch (Throwable $exception) {
+            throw new RekapPerhitunganException(
+                'Perhitungan rekapitulasi gagal dilakukan. Silakan coba lagi.',
+                previous: $exception,
+            );
         }
-
-        $paidCents = 0;
-        $unpaidCents = 0;
-
-        foreach ($daftarTransaksi as $transaksi) {
-            $cents = Money::toCents((string) $transaksi->totalHarga);
-
-            if ($transaksi->statusPembayaran === Transaksi::STATUS_LUNAS) {
-                $paidCents += $cents;
-            } else {
-                $unpaidCents += $cents;
-            }
-        }
-
-        return [
-            'date' => $date,
-            'total_amount' => $this->hitungTotalPendapatan($daftarTransaksi),
-            'paid_amount' => Money::fromCents($paidCents),
-            'unpaid_amount' => Money::fromCents($unpaidCents),
-            'transaction_count' => $daftarTransaksi->count(),
-        ];
     }
 
     /**
      * periksaStatusPembayaran(daftarTransaksi): bool
      *
-     * @param  Closure(Transaksi): mixed|Collection<int, Transaksi>|array<int, Transaksi>  $daftarTransaksi
+     * @param  Collection<int, Transaksi>|array<int, Transaksi>  $daftarTransaksi
      */
     public function periksaStatusPembayaran(mixed $daftarTransaksi): bool
     {
@@ -370,14 +380,9 @@ class Sistem
     {
         $transaksis = $daftarTransaksi instanceof Collection
             ? $daftarTransaksi
-            : collect($daftarTransaksi);
+            : new Collection(is_iterable($daftarTransaksi) ? iterator_to_array($daftarTransaksi) : []);
 
-        $totalCents = $transaksis->reduce(
-            fn (int $carry, Transaksi $transaksi): int => $carry + Money::toCents((string) $transaksi->totalHarga),
-            0,
-        );
-
-        return Money::fromCents($totalCents);
+        return $this->reportService->summarize($transaksis)['total_amount'];
     }
 
     /**

@@ -1,17 +1,23 @@
 <?php
 
 use App\Models\Akun;
+use App\Models\DetailTransaksi;
+use App\Models\Menu;
 use App\Models\Transaksi;
 use App\Services\PaymentService;
 use Inertia\Testing\AssertableInertia as Assert;
 
-it('menampilkan daftar transaksi dan status pembayaran untuk pegawai', function () {
+it('menampilkan daftar transaksi dan status pembayaran untuk pegawai tanpa memuat detail di awal', function () {
     $pegawai = Akun::factory()->pegawai()->create();
-    Transaksi::factory()->create([
+    $menu = Menu::factory()->create(['nama' => 'Nasi Goreng', 'harga' => 20000]);
+    $transaksi = Transaksi::factory()->create([
         'idTransaksi' => 'TRX001',
         'statusPembayaran' => Transaksi::STATUS_BELUM_LUNAS,
         'totalHarga' => 40000,
         'idAkun' => $pegawai->idAkun,
+    ]);
+    DetailTransaksi::factory()->forMenu($menu, 2)->create([
+        'idTransaksi' => $transaksi->idTransaksi,
     ]);
 
     $this->actingAs($pegawai)
@@ -24,7 +30,57 @@ it('menampilkan daftar transaksi dan status pembayaran untuk pegawai', function 
             ->where('transactions.0.payment_status', Transaksi::STATUS_BELUM_LUNAS)
             ->where('transactions.0.total_amount', '40000.00')
             ->where('transactions.0.creator', $pegawai->username)
+            ->missing('transactions.0.detailTransaksi')
+            ->missing('transactions.0.items')
+            ->where('selected', null)
         );
+});
+
+it('menampilkan detail transaksi pembayaran saat dipilih oleh pegawai', function () {
+    $pegawai = Akun::factory()->pegawai()->create();
+    $menu = Menu::factory()->create(['nama' => 'Es Teh', 'harga' => 5000]);
+    $transaksi = Transaksi::factory()->create([
+        'idTransaksi' => 'TRX002',
+        'noMeja' => 4,
+        'statusPembayaran' => Transaksi::STATUS_BELUM_LUNAS,
+        'totalHarga' => 15000,
+        'idAkun' => $pegawai->idAkun,
+    ]);
+    DetailTransaksi::factory()->forMenu($menu, 3)->create([
+        'idTransaksi' => $transaksi->idTransaksi,
+    ]);
+
+    $this->actingAs($pegawai)
+        ->get(route('payments.show', $transaksi))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('HalamanStatusPembayaran')
+            ->has('transactions', 1)
+            ->missing('transactions.0.detailTransaksi')
+            ->missing('transactions.0.items')
+            ->where('selected.idTransaksi', 'TRX002')
+            ->where('selected.statusPembayaran', Transaksi::STATUS_BELUM_LUNAS)
+            ->where('selected.detailTransaksi.0.nama', 'Es Teh')
+            ->where('selected.detailTransaksi.0.jumlah', 3)
+            ->where('selected.detailTransaksi.0.subtotal', '15000.00')
+            ->where('selected.items.0.menu_name', 'Es Teh')
+        );
+});
+
+it('menampilkan 404 saat detail transaksi pembayaran tidak ditemukan', function () {
+    $pegawai = Akun::factory()->pegawai()->create();
+
+    $this->actingAs($pegawai)
+        ->get(route('payments.show', 'TRX99999'))
+        ->assertNotFound();
+});
+
+it('menolak akses detail pembayaran untuk owner dan pengguna tanpa login', function () {
+    $owner = Akun::factory()->owner()->create();
+    $transaksi = Transaksi::factory()->create();
+
+    $this->get(route('payments.show', $transaksi))->assertRedirect(route('login'));
+    $this->actingAs($owner)->get(route('payments.show', $transaksi))->assertForbidden();
 });
 
 it('menampilkan halaman pembayaran kosong bila belum ada transaksi', function () {

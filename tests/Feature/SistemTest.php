@@ -1,9 +1,14 @@
 <?php
 
+use App\Exceptions\RekapDataException;
+use App\Exceptions\RekapPerhitunganException;
 use App\Models\Akun;
+use App\Models\DetailTransaksi;
 use App\Models\Menu;
 use App\Models\Transaksi;
+use App\Services\ReportService;
 use App\Services\Sistem;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
 
 it('login mengidentifikasi peran akun yang berhasil masuk', function () {
@@ -122,4 +127,64 @@ it('rekap pendapatan menetapkan nilai nol bila tidak ada transaksi', function ()
         ->paid_amount->toBe('0.00')
         ->unpaid_amount->toBe('0.00')
         ->transaction_count->toBe(0);
+});
+
+it('logout mengakhiri autentikasi dan sesi pengguna melalui Sistem', function () {
+    $akun = Akun::factory()->pegawai()->create();
+    $this->actingAs($akun)->withSession(['penanda' => 'aktif']);
+
+    expect(app(Sistem::class)->logout($akun->idAkun))->toBeTrue();
+    $this->assertGuest();
+    expect(session()->get('penanda'))->toBeNull();
+});
+
+it('daftar transaksi tidak memuat relasi detail dan detail hanya dimuat saat dipilih', function () {
+    $menu = Menu::factory()->create(['nama' => 'Mie Goreng', 'harga' => 18000]);
+    $transaksi = Transaksi::factory()->create(['totalHarga' => '18000.00']);
+    DetailTransaksi::factory()->forMenu($menu, 1)->create(['idTransaksi' => $transaksi->idTransaksi]);
+
+    $sistem = app(Sistem::class);
+    $daftar = $sistem->ambilDaftarTransaksi();
+    $detail = $sistem->ambilDetailTransaksi($transaksi->idTransaksi);
+
+    expect($daftar)->toHaveCount(1)
+        ->and($daftar->first()->relationLoaded('detailTransaksi'))->toBeFalse()
+        ->and($detail->relationLoaded('detailTransaksi'))->toBeTrue()
+        ->and($detail->detailTransaksi)->toHaveCount(1)
+        ->and($detail->detailTransaksi->first()->menu->nama)->toBe('Mie Goreng');
+});
+
+it('melempar RekapDataException saat pengambilan data rekap gagal', function () {
+    $this->mock(ReportService::class, function ($mock) {
+        $mock->shouldReceive('dailyTransactions')
+            ->once()
+            ->andThrow(new RuntimeException('database down'));
+    });
+
+    expect(fn () => app(Sistem::class)->ambilRekapPendapatan(now('Asia/Jakarta')->toDateString()))
+        ->toThrow(RekapDataException::class);
+});
+
+it('melempar RekapPerhitunganException saat perhitungan atau status rekap tidak valid', function () {
+    $transaksiTidakValid = Transaksi::factory()->make([
+        'totalHarga' => '25000.00',
+        'statusPembayaran' => 'Status Tidak Valid',
+    ]);
+
+    $this->mock(ReportService::class, function ($mock) use ($transaksiTidakValid) {
+        $mock->shouldReceive('dailyTransactions')
+            ->once()
+            ->andReturn(new Collection([$transaksiTidakValid]));
+    });
+
+    expect(fn () => app(Sistem::class)->ambilRekapPendapatan(now('Asia/Jakarta')->toDateString()))
+        ->toThrow(RekapPerhitunganException::class);
+});
+
+it('menghitung total pendapatan menggunakan rumus tunggal bersama ReportService', function () {
+    $transaksiA = Transaksi::factory()->make(['totalHarga' => '15000.50']);
+    $transaksiB = Transaksi::factory()->make(['totalHarga' => '24999.50']);
+
+    expect(app(Sistem::class)->hitungTotalPendapatan([$transaksiA, $transaksiB]))
+        ->toBe('40000.00');
 });

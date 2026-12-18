@@ -37,6 +37,7 @@ it('menghitung total nilai, lunas, dan belum lunas untuk hari ini', function () 
             ->where('summary.paid_amount', '70000.00')
             ->where('summary.unpaid_amount', '25000.00')
             ->where('summary.transaction_count', 3)
+            ->has('transactions', 3)
         );
 });
 
@@ -167,11 +168,15 @@ it('menampilkan pesan saat data rekapitulasi gagal diambil', function () {
 
 it('menampilkan pesan saat perhitungan rekapitulasi gagal', function () {
     $owner = Akun::factory()->owner()->create();
+    $transaksi = Transaksi::factory()->make([
+        'totalHarga' => 40000,
+        'statusPembayaran' => Transaksi::STATUS_LUNAS,
+    ]);
 
-    $this->mock(ReportService::class, function ($mock) {
+    $this->mock(ReportService::class, function ($mock) use ($transaksi) {
         $mock->shouldReceive('dailyTransactions')
             ->once()
-            ->andReturn(new Collection);
+            ->andReturn(new Collection([$transaksi]));
 
         $mock->shouldReceive('summarize')
             ->once()

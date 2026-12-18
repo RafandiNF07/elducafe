@@ -62,7 +62,7 @@ export interface TransactionItemDisplay {
     quantity: number;
 }
 
-export interface TransactionDisplay {
+export interface TransactionSummary {
     idTransaksi: string;
     id: string;
     idAkun: number;
@@ -77,6 +77,9 @@ export interface TransactionDisplay {
     payment_status: 'Belum Lunas' | 'Lunas';
     created_at: string | null;
     creator?: string | null;
+}
+
+export interface TransactionDisplay extends TransactionSummary {
     detailTransaksi: TransactionItemDisplay[];
     items: TransactionItemDisplay[];
 }
@@ -87,12 +90,13 @@ export interface OrdersPageProps extends SharedProps {
 }
 
 export interface PaymentsPageProps extends SharedProps {
-    transactions: TransactionDisplay[];
+    transactions: TransactionSummary[];
+    selected: TransactionDisplay | null;
     loadError?: string | null;
 }
 
 export interface TransactionsPageProps extends SharedProps {
-    transactions: TransactionDisplay[] | null;
+    transactions: TransactionSummary[] | null;
     selected: TransactionDisplay | null;
     loadError?: string | null;
 }
@@ -105,7 +109,15 @@ export interface DailySummary {
     transaction_count: number;
 }
 
+export interface ReportTransaction {
+    idTransaksi: string;
+    noMeja: number;
+    totalHarga: string;
+    statusPembayaran: 'Belum Lunas' | 'Lunas';
+}
+
 export interface ReportsDailyPageProps extends SharedProps {
     summary: DailySummary | null;
+    transactions: ReportTransaction[];
     loadError?: string | null;
 }

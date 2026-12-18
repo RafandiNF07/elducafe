@@ -1,60 +1,39 @@
 import { Head, router } from '@inertiajs/react';
-import { Calendar, Clock, Search, User } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import AppShell from '../components/AppShell';
+import EmptyState from '../components/EmptyState';
 import FlashToast from '../components/FlashToast';
+import Icon from '../components/Icon';
+import Segments from '../components/Segments';
+import StatusBadge from '../components/StatusBadge';
 import { formatRupiah, fromCents, mulPrice } from '../money';
 import type { MenuItem, OrdersPageProps, TransactionDisplay } from '../types';
 
-const categoryEmoji: Record<string, string> = {
-    Makanan: '🍱',
-    Minuman: '🥤',
-};
-
-const formatDate = (date: Date): string =>
-    date.toLocaleDateString('id-ID', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        timeZone: 'Asia/Jakarta',
-    });
-
-const formatTime = (date: Date): string =>
-    `${date.toLocaleTimeString('id-ID', {
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZone: 'Asia/Jakarta',
-    })} WIB`;
+type Category = 'Makanan' | 'Minuman';
+type OrderTab = 'new' | 'saved';
 
 interface CartEntry {
     menu: MenuItem;
     quantity: number;
 }
 
-function StatusBadge({ status }: { status: string }) {
-    return (
-        <span className={`badge ${status === 'Lunas' ? 'badge-green' : 'badge-orange'}`}>
-            {status}
-        </span>
-    );
-}
-
-export default function HalamanPemesanan({ auth, flash, errors, menus, transactions }: OrdersPageProps) {
+export default function HalamanPemesanan({
+    auth,
+    flash,
+    errors,
+    menus,
+    transactions,
+}: OrdersPageProps) {
+    const [search, setSearch] = useState('');
+    const [categoryFilter, setCategoryFilter] = useState<'Semua' | Category>('Semua');
     const [cart, setCart] = useState<CartEntry[]>([]);
     const [tableNumber, setTableNumber] = useState('');
-    const [submitting, setSubmitting] = useState(false);
-    const [updatingTableId, setUpdatingTableId] = useState<string | null>(null);
-    const [updatingTableSubmitting, setUpdatingTableSubmitting] = useState(false);
+    const [tab, setTab] = useState<OrderTab>('new');
+    const [selectedSavedId, setSelectedSavedId] = useState<string | null>(null);
     const [newTableNumber, setNewTableNumber] = useState('');
-    const [search, setSearch] = useState('');
-    const [categoryFilter, setCategoryFilter] = useState<'Semua' | 'Makanan' | 'Minuman'>('Semua');
-    const [now, setNow] = useState(new Date());
-
-    useEffect(() => {
-        const timer = setInterval(() => setNow(new Date()), 1000);
-
-        return () => clearInterval(timer);
-    }, []);
+    const [validationError, setValidationError] = useState<string | null>(null);
+    const [submitting, setSubmitting] = useState(false);
+    const [updatingTableSubmitting, setUpdatingTableSubmitting] = useState(false);
 
     const filteredMenus = menus.filter((menu) => {
         const matchesCategory = categoryFilter === 'Semua' || menu.kategori === categoryFilter;
@@ -63,42 +42,82 @@ export default function HalamanPemesanan({ auth, flash, errors, menus, transacti
         return matchesCategory && matchesSearch;
     });
 
-    const addItem = (menu: MenuItem, delta: number) => {
+    const totalCents = cart.reduce(
+        (sum, entry) => sum + mulPrice(entry.menu.harga, Math.max(0, entry.quantity)),
+        0,
+    );
+
+    const selectedSaved =
+        transactions.find((transaction) => transaction.idTransaksi === selectedSavedId) ?? null;
+
+    const serverOrderError =
+        errors.items ??
+        Object.entries(errors).find(([key]) => key.startsWith('items.'))?.[1] ??
+        null;
+    const serverTableError = errors.noMeja ?? errors.table_number ?? null;
+
+    const addItem = (menu: MenuItem) => {
+        setValidationError(null);
         setCart((current) => {
             const existing = current.find((entry) => entry.menu.idMenu === menu.idMenu);
 
             if (existing) {
-                const next = existing.quantity + delta;
-
-                if (next < 1) {
-                    return current.filter((entry) => entry.menu.idMenu !== menu.idMenu);
-                }
-
                 return current.map((entry) =>
-                    entry.menu.idMenu === menu.idMenu ? { ...entry, quantity: next } : entry,
+                    entry.menu.idMenu === menu.idMenu
+                        ? { ...entry, quantity: entry.quantity + 1 }
+                        : entry,
                 );
             }
 
-            if (delta < 1) {
-                return current;
-            }
-
-            return [...current, { menu, quantity: delta }];
+            return [...current, { menu, quantity: 1 }];
         });
     };
 
+    const setQuantity = (menuId: number, quantity: number) => {
+        setValidationError(null);
+        setCart((current) =>
+            current.map((entry) =>
+                entry.menu.idMenu === menuId
+                    ? { ...entry, quantity: Number.isFinite(quantity) ? quantity : 0 }
+                    : entry,
+            ),
+        );
+    };
+
     const removeItem = (menuId: number) => {
+        setValidationError(null);
         setCart((current) => current.filter((entry) => entry.menu.idMenu !== menuId));
     };
 
-    const total = cart.reduce((sum, entry) => sum + mulPrice(entry.menu.harga, entry.quantity), 0);
-
-    const orderError =
-        errors.items ??
-        Object.entries(errors).find(([key]) => key.startsWith('items.'))?.[1];
+    const resetNewOrder = () => {
+        setCart([]);
+        setTableNumber('');
+        setValidationError(null);
+    };
 
     const submitOrder = () => {
-        if (submitting || cart.length === 0) {
+        if (submitting) {
+            return;
+        }
+
+        const tableValid = tableNumber.trim() !== '' && Number(tableNumber) >= 1;
+        const quantitiesValid = cart.every(
+            (entry) => entry.quantity >= 1 && Number.isFinite(entry.quantity),
+        );
+
+        let error: string | null = null;
+
+        if (cart.length === 0) {
+            error = 'Pilih minimal satu menu sebelum menyimpan.';
+        } else if (!tableValid) {
+            error = 'Nomor meja wajib diisi dengan benar.';
+        } else if (!quantitiesValid) {
+            error = 'Jumlah pesanan minimal 1.';
+        }
+
+        setValidationError(error);
+
+        if (error !== null) {
             return;
         }
 
@@ -122,6 +141,7 @@ export default function HalamanPemesanan({ auth, flash, errors, menus, transacti
                 onSuccess: () => {
                     setCart([]);
                     setTableNumber('');
+                    setValidationError(null);
                 },
                 onFinish: () => {
                     setSubmitting(false);
@@ -130,23 +150,45 @@ export default function HalamanPemesanan({ auth, flash, errors, menus, transacti
         );
     };
 
-    const updateTable = (transaction: TransactionDisplay) => {
-        if (newTableNumber === '' || updatingTableSubmitting) {
+    const showSavedTab = () => {
+        setTab('saved');
+        setSelectedSavedId(null);
+        setNewTableNumber('');
+        setValidationError(null);
+    };
+
+    const openSaved = (transaction: TransactionDisplay) => {
+        setSelectedSavedId(transaction.idTransaksi);
+        setNewTableNumber(String(transaction.noMeja));
+        setValidationError(null);
+    };
+
+    const closeSaved = () => {
+        setSelectedSavedId(null);
+        setNewTableNumber('');
+        setValidationError(null);
+    };
+
+    const saveTable = () => {
+        if (selectedSaved === null || updatingTableSubmitting) {
+            return;
+        }
+
+        if (newTableNumber.trim() === '' || Number(newTableNumber) < 1) {
+            setValidationError('Nomor meja wajib diisi dengan benar.');
+
             return;
         }
 
         setUpdatingTableSubmitting(true);
-        setUpdatingTableId(transaction.idTransaksi);
+        setValidationError(null);
 
         router.patch(
-            `/transactions/${transaction.idTransaksi}/table`,
+            `/transactions/${selectedSaved.idTransaksi}/table`,
             { noMeja: newTableNumber, table_number: newTableNumber },
             {
                 preserveScroll: true,
-                onSuccess: () => {
-                    setUpdatingTableId(null);
-                    setNewTableNumber('');
-                },
+                preserveState: true,
                 onFinish: () => {
                     setUpdatingTableSubmitting(false);
                 },
@@ -154,444 +196,330 @@ export default function HalamanPemesanan({ auth, flash, errors, menus, transacti
         );
     };
 
+    const tableError = validationError === 'Nomor meja wajib diisi dengan benar.' || Boolean(serverTableError);
+    const orderError = validationError ?? serverOrderError ?? serverTableError;
+
     return (
         <>
             <Head title="Pemesanan | ELDU-SAJI" />
 
             {auth.user && (
                 <AppShell user={auth.user} active="pesanan">
-                    <div id="pesanan-page">
-                        <div className="menu-panel">
-                            <div className="menu-search-row">
-                                <div className="search-wrap" style={{ flex: 1 }}>
-                                    <Search size={16} />
+                    <div className="order-layout">
+                        <section className="menu-picker">
+                            <div className="picker-toolbar">
+                                <div className="search-input">
+                                    <Icon name="search" size={18} />
                                     <input
-                                        className="search-input"
                                         type="search"
                                         value={search}
                                         onChange={(event) => setSearch(event.target.value)}
-                                        placeholder="Cari menu makanan atau minuman..."
+                                        placeholder="Cari menu"
                                         aria-label="Cari menu"
                                     />
                                 </div>
-                                <div className="filter-tabs">
-                                    {(['Semua', 'Makanan', 'Minuman'] as const).map((category) => (
-                                        <button
-                                            key={category}
-                                            type="button"
-                                            className={`filter-tab ${categoryFilter === category ? 'active' : ''}`}
-                                            onClick={() => setCategoryFilter(category)}
-                                            aria-pressed={categoryFilter === category}
-                                        >
-                                            {category}
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
-
-                            {menus.length === 0 ? (
-                                <div className="empty-state">
-                                    <div className="empty-icon">🍽️</div>
-                                    <p>
-                                        Belum ada menu tersedia. Hubungi Owner untuk mengelola menu.
-                                    </p>
-                                </div>
-                            ) : filteredMenus.length === 0 ? (
-                                <div className="empty-state">
-                                    <div className="empty-icon">🔍</div>
-                                    <p>Menu tidak ditemukan. Coba kata kunci atau kategori lain.</p>
-                                </div>
-                            ) : (
-                                <div className="menu-grid">
-                                    {filteredMenus.map((menu) => {
-                                        const entry = cart.find(
-                                            (item) => item.menu.idMenu === menu.idMenu,
-                                        );
-                                        const quantity = entry?.quantity ?? 0;
-
-                                        return (
-                                            <div key={menu.idMenu} className="menu-card">
-                                                <div
-                                                    className="menu-card-img"
-                                                    style={{
-                                                        background:
-                                                            menu.kategori === 'Makanan'
-                                                                ? '#EEF2FF'
-                                                                : '#E0F2FE',
-                                                        color:
-                                                            menu.kategori === 'Makanan'
-                                                                ? '#2563EB'
-                                                                : '#0284C7',
-                                                        overflow: 'hidden',
-                                                    }}
-                                                >
-                                                    <span style={{ fontSize: 38 }}>
-                                                        {categoryEmoji[menu.kategori] ?? '🍽️'}
-                                                    </span>
-                                                </div>
-                                                <div className="menu-card-body">
-                                                    <div
-                                                        style={{
-                                                            flex: 1,
-                                                            minWidth: 0,
-                                                            paddingRight: 8,
-                                                        }}
-                                                    >
-                                                        <div className="menu-card-name">
-                                                            {menu.nama}
-                                                        </div>
-                                                        <div className="menu-card-price">
-                                                            {formatRupiah(menu.harga)}
-                                                        </div>
-                                                    </div>
-                                                    <div
-                                                        style={{
-                                                            display: 'flex',
-                                                            alignItems: 'center',
-                                                            gap: 6,
-                                                        }}
-                                                    >
-                                                        {quantity > 0 && (
-                                                            <>
-                                                                <button
-                                                                    type="button"
-                                                                    className="qty-btn"
-                                                                    onClick={() =>
-                                                                        addItem(menu, -1)
-                                                                    }
-                                                                    aria-label={`Kurangi jumlah ${menu.nama}`}
-                                                                >
-                                                                    −
-                                                                </button>
-                                                                <span className="qty-num">
-                                                                    {quantity}
-                                                                </span>
-                                                            </>
-                                                        )}
-                                                        <button
-                                                            type="button"
-                                                            className="menu-add-btn"
-                                                            onClick={() => addItem(menu, 1)}
-                                                            aria-label={`Tambah ${menu.nama}`}
-                                                        >
-                                                            +
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="order-panel">
-                            <div className="order-panel-header">
-                                <h3>Pesanan Baru</h3>
-                                <span
-                                    className={`order-status-badge ${cart.length === 0 ? 'saved' : ''}`}
-                                >
-                                    {cart.length === 0 ? 'Kosong' : 'Belum disimpan'}
-                                </span>
-                            </div>
-
-                            <div className="order-meta-box">
-                                <div className="order-meta-row">
-                                    <span className="order-meta-label">
-                                        <User
-                                            size={13}
-                                            style={{
-                                                display: 'inline',
-                                                marginRight: 4,
-                                                verticalAlign: -1,
-                                            }}
-                                        />
-                                        Kasir:
-                                    </span>
-                                    <span style={{ fontSize: 13, fontWeight: 600 }}>
-                                        {auth.user.name}
-                                    </span>
-                                </div>
-                                <div
-                                    className="order-meta-row"
-                                    style={{
-                                        marginTop: 6,
-                                        fontSize: 11.5,
-                                        color: 'var(--gray-500)',
-                                    }}
-                                >
-                                    <span
-                                        style={{
-                                            display: 'inline-flex',
-                                            alignItems: 'center',
-                                            gap: 4,
-                                        }}
-                                    >
-                                        <Calendar size={13} color="#2563EB" />
-                                        {formatDate(now)}
-                                    </span>
-                                    <span
-                                        style={{
-                                            display: 'inline-flex',
-                                            alignItems: 'center',
-                                            gap: 4,
-                                        }}
-                                    >
-                                        <Clock size={13} color="#2563EB" />
-                                        {formatTime(now)}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <div className="table-row">
-                                <span className="table-label">Nomor meja</span>
-                                <input
-                                    className="table-input"
-                                    type="number"
-                                    inputMode="numeric"
-                                    min={1}
-                                    step={1}
-                                    required
-                                    value={tableNumber}
-                                    onChange={(event) => setTableNumber(event.target.value)}
-                                    placeholder="Contoh: 1"
-                                    aria-label="Nomor meja"
+                                <Segments
+                                    value={categoryFilter}
+                                    options={['Semua', 'Makanan', 'Minuman']}
+                                    onChange={(value) =>
+                                        setCategoryFilter(value as 'Semua' | Category)
+                                    }
                                 />
                             </div>
 
-                            <div
-                                className="order-items"
-                                style={{ maxHeight: 220, overflowY: 'auto' }}
-                            >
-                                {cart.length === 0 ? (
-                                    <div className="empty-order">
-                                        Belum ada item. Tambahkan dari menu sebelah kiri.
+                            <div className="menu-grid">
+                                {filteredMenus.map((menu) => (
+                                    <article key={menu.idMenu} className="menu-card">
+                                        <div
+                                            className={`menu-illustration ${
+                                                menu.kategori === 'Minuman' ? 'drink' : ''
+                                            }`}
+                                        >
+                                            <Icon
+                                                name={menu.kategori === 'Minuman' ? 'cup' : 'plate'}
+                                                size={48}
+                                            />
+                                        </div>
+                                        <h3>{menu.nama}</h3>
+                                        <p>{formatRupiah(menu.harga)}</p>
+                                        <button
+                                            type="button"
+                                            onClick={() => addItem(menu)}
+                                            aria-label={`Tambah ${menu.nama}`}
+                                        >
+                                            <Icon name="plus" size={20} />
+                                        </button>
+                                    </article>
+                                ))}
+                            </div>
+
+                            {filteredMenus.length === 0 && (
+                                <EmptyState
+                                    title="Menu tidak ditemukan"
+                                    text="Coba kata kunci atau kategori lain."
+                                />
+                            )}
+                        </section>
+
+                        <aside className="order-panel">
+                            <div className="order-switch">
+                                <button
+                                    type="button"
+                                    className={tab === 'new' ? 'active' : ''}
+                                    onClick={() => {
+                                        setTab('new');
+                                        setValidationError(null);
+                                    }}
+                                >
+                                    Pesanan Baru
+                                </button>
+                                <button
+                                    type="button"
+                                    className={tab === 'saved' ? 'active' : ''}
+                                    onClick={showSavedTab}
+                                >
+                                    Tersimpan ({transactions.length})
+                                </button>
+                            </div>
+
+                            {tab === 'new' ? (
+                                <>
+                                    <div className="order-title">
+                                        <h2>Pesanan Baru</h2>
+                                        <span>Belum disimpan</span>
                                     </div>
-                                ) : (
-                                    cart.map((entry) => (
-                                        <div key={entry.menu.idMenu} className="order-item">
-                                            <div className="order-item-top">
-                                                <span className="order-item-name">
-                                                    {entry.menu.nama}
-                                                </span>
-                                                <span className="order-item-total">
+
+                                    {orderError && (
+                                        <div className="alert error" role="alert">
+                                            {orderError}
+                                        </div>
+                                    )}
+
+                                    <label className="table-number">
+                                        <span>Nomor meja</span>
+                                        <input
+                                            className={tableError ? 'invalid' : ''}
+                                            inputMode="numeric"
+                                            value={tableNumber}
+                                            onChange={(event) => {
+                                                setTableNumber(
+                                                    event.target.value.replace(/\D/g, ''),
+                                                );
+                                                setValidationError(null);
+                                            }}
+                                            placeholder="Contoh: 5"
+                                        />
+                                    </label>
+
+                                    <div className="cart-list">
+                                        {cart.map((entry) => (
+                                            <div key={entry.menu.idMenu} className="cart-item">
+                                                <div>
+                                                    <b>{entry.menu.nama}</b>
+                                                    <small>
+                                                        {formatRupiah(entry.menu.harga)} per porsi
+                                                    </small>
+                                                </div>
+                                                <strong>
                                                     {formatRupiah(
                                                         fromCents(
                                                             mulPrice(
                                                                 entry.menu.harga,
-                                                                entry.quantity,
+                                                                Math.max(0, entry.quantity),
                                                             ),
                                                         ),
                                                     )}
-                                                </span>
-                                            </div>
-                                            <div className="order-item-sub">
-                                                {formatRupiah(entry.menu.harga)} per porsi
-                                            </div>
-                                            <div className="qty-row">
+                                                </strong>
+                                                <div className="quantity-control">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setQuantity(
+                                                                entry.menu.idMenu,
+                                                                entry.quantity - 1,
+                                                            )
+                                                        }
+                                                        aria-label={`Kurangi jumlah ${entry.menu.nama}`}
+                                                    >
+                                                        <Icon name="minus" size={17} />
+                                                    </button>
+                                                    <input
+                                                        aria-label={`Jumlah ${entry.menu.nama}`}
+                                                        className={
+                                                            entry.quantity < 1 ? 'invalid' : ''
+                                                        }
+                                                        type="number"
+                                                        min="0"
+                                                        value={entry.quantity}
+                                                        onChange={(event) =>
+                                                            setQuantity(
+                                                                entry.menu.idMenu,
+                                                                Number(event.target.value),
+                                                            )
+                                                        }
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setQuantity(
+                                                                entry.menu.idMenu,
+                                                                entry.quantity + 1,
+                                                            )
+                                                        }
+                                                        aria-label={`Tambah jumlah ${entry.menu.nama}`}
+                                                    >
+                                                        <Icon name="plus" size={17} />
+                                                    </button>
+                                                </div>
                                                 <button
                                                     type="button"
-                                                    className="qty-btn"
-                                                    onClick={() => addItem(entry.menu, -1)}
-                                                    aria-label={`Kurangi jumlah ${entry.menu.nama}`}
-                                                >
-                                                    −
-                                                </button>
-                                                <span className="qty-num">{entry.quantity}</span>
-                                                <button
-                                                    type="button"
-                                                    className="qty-btn"
-                                                    onClick={() => addItem(entry.menu, 1)}
-                                                    aria-label={`Tambah jumlah ${entry.menu.nama}`}
-                                                >
-                                                    +
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className="qty-delete"
+                                                    className="remove-item"
                                                     onClick={() => removeItem(entry.menu.idMenu)}
                                                 >
                                                     Hapus
                                                 </button>
+                                                {entry.quantity < 1 && (
+                                                    <span className="quantity-error">
+                                                        Jumlah pesanan minimal 1.
+                                                    </span>
+                                                )}
                                             </div>
-                                        </div>
-                                    ))
-                                )}
-                            </div>
-
-                            <div className="order-total-row">
-                                <span className="order-total-label">Total harga</span>
-                                <span className="order-total-amount">
-                                    {formatRupiah(fromCents(total))}
-                                </span>
-                            </div>
-
-                            {orderError && <p className="field-error">{orderError}</p>}
-
-                            <div className="order-actions">
-                                <button
-                                    type="button"
-                                    className="btn-secondary-order"
-                                    onClick={() => submitOrder()}
-                                    disabled={cart.length === 0 || submitting}
-                                >
-                                    {submitting ? 'Menyimpan…' : 'Simpan Pesanan'}
-                                </button>
-                                <button
-                                    type="button"
-                                    className="btn-cancel-order"
-                                    onClick={() => {
-                                        setCart([]);
-                                        setTableNumber('');
-                                    }}
-                                    disabled={cart.length === 0 || submitting}
-                                >
-                                    Batalkan Pesanan
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <section className="card" style={{ margin: '0 20px 20px' }}>
-                        <div className="page-header-row" style={{ marginBottom: 16 }}>
-                            <div>
-                                <h2 style={{ fontSize: 18, fontWeight: 800 }}>
-                                    Transaksi Hari Ini
-                                </h2>
-                                <p style={{ fontSize: 13, color: 'var(--gray-500)' }}>
-                                    Ubah nomor meja untuk pesanan yang sudah tersimpan. Item, harga,
-                                    dan total tidak berubah.
-                                </p>
-                            </div>
-                        </div>
-
-                        {transactions.length === 0 ? (
-                            <div className="empty-state">
-                                <div className="empty-icon">🧾</div>
-                                <p>Belum ada transaksi hari ini.</p>
-                            </div>
-                        ) : (
-                            <div style={{ overflowX: 'auto' }}>
-                                <table className="trx-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Kode</th>
-                                            <th>Meja</th>
-                                            <th>Rincian</th>
-                                            <th>Total</th>
-                                            <th>Status</th>
-                                            <th style={{ textAlign: 'right' }}>Ubah Meja</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {transactions.map((transaction) => (
-                                            <tr key={transaction.idTransaksi}>
-                                                <td>{transaction.idTransaksi}</td>
-                                                <td>Meja {transaction.noMeja}</td>
-                                                <td>
-                                                    {transaction.detailTransaksi
-                                                        .map(
-                                                            (item) =>
-                                                                `${item.jumlah}× ${item.nama ?? item.menu_name}`,
-                                                        )
-                                                        .join(', ')}
-                                                </td>
-                                                <td>{formatRupiah(transaction.totalHarga)}</td>
-                                                <td>
-                                                    <StatusBadge
-                                                        status={transaction.statusPembayaran}
-                                                    />
-                                                </td>
-                                                <td style={{ textAlign: 'right' }}>
-                                                    {updatingTableId === transaction.idTransaksi ? (
-                                                        <div
-                                                            style={{
-                                                                display: 'flex',
-                                                                flexWrap: 'wrap',
-                                                                alignItems: 'center',
-                                                                justifyContent: 'flex-end',
-                                                                gap: 6,
-                                                            }}
-                                                        >
-                                                            <input
-                                                                className="table-input"
-                                                                type="number"
-                                                                inputMode="numeric"
-                                                                min={1}
-                                                                step={1}
-                                                                required
-                                                                autoFocus
-                                                                value={newTableNumber}
-                                                                onChange={(event) =>
-                                                                    setNewTableNumber(
-                                                                        event.target.value,
-                                                                    )
-                                                                }
-                                                                placeholder="Meja baru"
-                                                                aria-label={`Nomor meja baru untuk ${transaction.idTransaksi}`}
-                                                                style={{ width: 100, flex: 'none' }}
-                                                            />
-                                                            <button
-                                                                type="button"
-                                                                className="btn-ubah"
-                                                                onClick={() =>
-                                                                    updateTable(transaction)
-                                                                }
-                                                                disabled={
-                                                                    newTableNumber === '' ||
-                                                                    updatingTableSubmitting
-                                                                }
-                                                            >
-                                                                Simpan
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                className="btn-ubah"
-                                                                onClick={() => {
-                                                                    setUpdatingTableId(null);
-                                                                    setNewTableNumber('');
-                                                                }}
-                                                                disabled={updatingTableSubmitting}
-                                                            >
-                                                                Batal
-                                                            </button>
-                                                            {(errors.noMeja ??
-                                                                errors.table_number) && (
-                                                                <p
-                                                                    className="field-error"
-                                                                    style={{
-                                                                        flexBasis: '100%',
-                                                                        textAlign: 'right',
-                                                                        margin: 0,
-                                                                    }}
-                                                                >
-                                                                    {errors.noMeja ??
-                                                                        errors.table_number}
-                                                                </p>
-                                                            )}
-                                                        </div>
-                                                    ) : (
-                                                        <button
-                                                            type="button"
-                                                            className="btn-ubah"
-                                                            onClick={() => {
-                                                                setUpdatingTableId(
-                                                                    transaction.idTransaksi,
-                                                                );
-                                                                setNewTableNumber('');
-                                                            }}
-                                                        >
-                                                            Ubah
-                                                        </button>
-                                                    )}
-                                                </td>
-                                            </tr>
                                         ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
-                    </section>
+
+                                        {cart.length === 0 && (
+                                            <EmptyState
+                                                title="Belum ada item"
+                                                text="Pilih menu untuk memulai pesanan."
+                                            />
+                                        )}
+                                    </div>
+
+                                    <div className="order-footer">
+                                        <div>
+                                            <span>Total harga</span>
+                                            <b>{formatRupiah(fromCents(totalCents))}</b>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            className="primary"
+                                            onClick={submitOrder}
+                                            disabled={submitting}
+                                        >
+                                            {submitting ? 'Menyimpan…' : 'Simpan Pesanan'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="secondary"
+                                            onClick={resetNewOrder}
+                                            disabled={submitting}
+                                        >
+                                            Batalkan Pesanan
+                                        </button>
+                                    </div>
+                                </>
+                            ) : selectedSaved ? (
+                                <>
+                                    <div className="order-title">
+                                        <div>
+                                            <h2>{selectedSaved.idTransaksi}</h2>
+                                            <small>Pesanan tersimpan</small>
+                                        </div>
+                                        <StatusBadge status={selectedSaved.statusPembayaran} />
+                                    </div>
+
+                                    {orderError && (
+                                        <div className="alert error" role="alert">
+                                            {orderError}
+                                        </div>
+                                    )}
+
+                                    <label className="table-number">
+                                        <span>Nomor meja</span>
+                                        <input
+                                            className={tableError ? 'invalid' : ''}
+                                            inputMode="numeric"
+                                            value={newTableNumber}
+                                            onChange={(event) => {
+                                                setNewTableNumber(
+                                                    event.target.value.replace(/\D/g, ''),
+                                                );
+                                                setValidationError(null);
+                                            }}
+                                        />
+                                    </label>
+
+                                    <div className="cart-list saved">
+                                        {selectedSaved.detailTransaksi.map((item) => (
+                                            <div key={item.idDetail} className="saved-item">
+                                                <span>
+                                                    <b>{item.nama ?? item.menu_name}</b>
+                                                    <small>
+                                                        {item.jumlah} x{' '}
+                                                        {formatRupiah(item.hargaSatuan)}
+                                                    </small>
+                                                </span>
+                                                <strong>{formatRupiah(item.subtotal)}</strong>
+                                            </div>
+                                        ))}
+                                    </div>
+
+                                    <div className="order-footer">
+                                        <div>
+                                            <span>Total harga</span>
+                                            <b>{formatRupiah(selectedSaved.totalHarga)}</b>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            className="primary"
+                                            onClick={saveTable}
+                                            disabled={updatingTableSubmitting}
+                                        >
+                                            {updatingTableSubmitting
+                                                ? 'Menyimpan…'
+                                                : 'Simpan Nomor Meja'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="secondary"
+                                            onClick={closeSaved}
+                                            disabled={updatingTableSubmitting}
+                                        >
+                                            Batal
+                                        </button>
+                                    </div>
+                                </>
+                            ) : (
+                                <div className="saved-order-list">
+                                    {transactions.map((transaction) => (
+                                        <button
+                                            key={transaction.idTransaksi}
+                                            type="button"
+                                            className="payment-card"
+                                            onClick={() => openSaved(transaction)}
+                                        >
+                                            <span>
+                                                <b>{transaction.idTransaksi}</b>
+                                                <small>Meja {transaction.noMeja}</small>
+                                            </span>
+                                            <span>
+                                                <b>{formatRupiah(transaction.totalHarga)}</b>
+                                                <StatusBadge
+                                                    status={transaction.statusPembayaran}
+                                                />
+                                            </span>
+                                        </button>
+                                    ))}
+
+                                    {transactions.length === 0 && (
+                                        <EmptyState
+                                            title="Belum ada transaksi"
+                                            text="Pesanan yang tersimpan hari ini akan tampil di sini."
+                                        />
+                                    )}
+                                </div>
+                            )}
+                        </aside>
+                    </div>
                 </AppShell>
             )}
 

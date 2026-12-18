@@ -41,29 +41,29 @@ class TransactionController extends Controller
     {
         try {
             $transactions = $this->sistem->ambilDaftarTransaksi()
-                ->map(fn (Transaksi $transaksi) => $this->transactionProps($transaksi));
+                ->map(fn (Transaksi $transaksi) => $this->transactionListProps($transaksi));
         } catch (Throwable $exception) {
             report($exception);
 
             return Inertia::render('HalamanRiwayatTransaksi', [
                 'transactions' => null,
-                'selected' => $selected !== null ? $this->transactionProps($selected) : null,
+                'selected' => $selected !== null ? $this->transactionDetailProps($selected) : null,
                 'loadError' => 'Riwayat transaksi tidak dapat ditampilkan untuk sementara waktu…',
             ]);
         }
 
         return Inertia::render('HalamanRiwayatTransaksi', [
             'transactions' => $transactions,
-            'selected' => $selected !== null ? $this->transactionProps($selected) : null,
+            'selected' => $selected !== null ? $this->transactionDetailProps($selected) : null,
         ]);
     }
 
     /**
-     * Map transaction model to props for Inertia.
+     * Map summary transaction fields for list rendering without loading item details.
      *
      * @return array<string, mixed>
      */
-    private function transactionProps(Transaksi $transaksi): array
+    private function transactionListProps(Transaksi $transaksi): array
     {
         return [
             'idTransaksi' => $transaksi->idTransaksi,
@@ -80,6 +80,18 @@ class TransactionController extends Controller
             'payment_status' => $transaksi->statusPembayaran,
             'created_at' => $transaksi->tanggal?->toISOString(),
             'creator' => $transaksi->akun?->username,
+        ];
+    }
+
+    /**
+     * Map full transaction model including line items for the detail panel.
+     *
+     * @return array<string, mixed>
+     */
+    private function transactionDetailProps(Transaksi $transaksi): array
+    {
+        return [
+            ...$this->transactionListProps($transaksi),
             'detailTransaksi' => $transaksi->detailTransaksi->map(fn ($detail) => [
                 'idDetail' => $detail->idDetail,
                 'id' => $detail->idDetail,

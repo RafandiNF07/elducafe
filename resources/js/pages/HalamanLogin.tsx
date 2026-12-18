@@ -1,120 +1,120 @@
 import { Head, useForm } from '@inertiajs/react';
-import { ArrowRight, Eye, EyeOff, Lock, User } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import FlashToast from '../components/FlashToast';
+import Icon from '../components/Icon';
 import type { LoginForm, LoginProps } from '../types';
 
+const usernameFieldMessages = ['Username wajib diisi.', 'Username maksimal 50 karakter.'];
+
 export default function HalamanLogin({ errors, flash }: LoginProps) {
-    const usernameRef = useRef<HTMLInputElement>(null);
     const [showPassword, setShowPassword] = useState(false);
     const form = useForm<LoginForm>({
         username: '',
         password: '',
     });
 
-    useEffect(() => {
-        usernameRef.current?.focus();
-    }, []);
-
     const submit = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         form.post('/login');
     };
 
-    const generalError = flash.error;
+    const usernameFieldError =
+        errors.username && usernameFieldMessages.includes(errors.username) ? errors.username : null;
+    const passwordFieldError = errors.password ?? null;
+    const authError =
+        errors.username && !usernameFieldError ? errors.username : null;
+    const generalError =
+        flash.error ??
+        authError ??
+        (usernameFieldError || passwordFieldError
+            ? 'Lengkapi username dan password terlebih dahulu.'
+            : null);
+
+    const usernameInvalid =
+        Boolean(usernameFieldError) || Boolean(generalError && !form.data.username.trim());
+    const passwordInvalid =
+        Boolean(passwordFieldError) || Boolean(generalError && !form.data.password);
 
     return (
         <>
             <Head title="Masuk | ELDU-SAJI" />
 
-            <div id="login-page">
-                <div className="login-header">
-                    <img src="/assets/logo-vertical.png" alt="Eldu Saji" className="logo-img-v" />
-                    <div className="store-title">EL DU Cafe</div>
-                    <div className="store-sub">Jl. Bangau Sakti, Pekanbaru</div>
-                </div>
+            <main className="login-page page-enter">
+                <section className="login-brand">
+                    <img src="/assets/eldu-saji-logo.png" alt="Eldu Saji" />
+                    <div className="brand-tagline">Setiap Tegukan Punya Cerita</div>
+                    <div className="brand-address">Jl. Bangau Sakti, Pekanbaru</div>
+                </section>
 
-                <div className="login-card">
-                    {flash.success && (
-                        <div
-                            className="error-msg"
-                            style={{
-                                display: 'block',
-                                background: '#F0FDF4',
-                                color: '#166534',
-                                borderColor: '#BBF7D0',
-                                borderLeftColor: '#16A34A',
-                            }}
-                            role="status"
+                <section className="login-panel">
+                    <form className="login-card" onSubmit={submit} noValidate>
+                        <h1>Masuk ke Sistem</h1>
+                        <p>Gunakan akun yang terdaftar. Hak akses mengikuti peran akun Anda.</p>
+
+                        {generalError && (
+                            <div className="alert error" role="alert">
+                                {generalError}
+                            </div>
+                        )}
+
+                        <label htmlFor="username">Username</label>
+                        <div className={`input-shell ${usernameInvalid ? 'invalid' : ''}`}>
+                            <Icon name="user" size={18} />
+                            <input
+                                id="username"
+                                name="username"
+                                type="text"
+                                autoComplete="username"
+                                placeholder="Masukkan username"
+                                value={form.data.username}
+                                onChange={(event) => form.setData('username', event.target.value)}
+                            />
+                        </div>
+                        {usernameFieldError && (
+                            <span className="field-error">{usernameFieldError}</span>
+                        )}
+
+                        <label htmlFor="password">Password</label>
+                        <div className={`input-shell ${passwordInvalid ? 'invalid' : ''}`}>
+                            <Icon name="lock" size={18} />
+                            <input
+                                id="password"
+                                name="password"
+                                type={showPassword ? 'text' : 'password'}
+                                autoComplete="current-password"
+                                placeholder="Masukkan password"
+                                value={form.data.password}
+                                onChange={(event) => form.setData('password', event.target.value)}
+                            />
+                            <button
+                                type="button"
+                                className="icon-button"
+                                onClick={() => setShowPassword((visible) => !visible)}
+                                aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                            >
+                                <Icon name={showPassword ? 'eyeOff' : 'eye'} size={18} />
+                            </button>
+                        </div>
+                        {passwordFieldError && (
+                            <span className="field-error">{passwordFieldError}</span>
+                        )}
+
+                        <button
+                            className="primary login-button"
+                            type="submit"
+                            disabled={form.processing}
                         >
-                            {flash.success}
-                        </div>
-                    )}
-
-                    {generalError && (
-                        <div className="error-msg" style={{ display: 'block' }} role="alert">
-                            {generalError}
-                        </div>
-                    )}
-
-                    <form onSubmit={submit}>
-                        <div className="form-group">
-                            <div className="label-row">
-                                <label htmlFor="username">Username</label>
-                            </div>
-                            <div className="input-wrap">
-                                <User className="input-icon" size={16} />
-                                <input
-                                    ref={usernameRef}
-                                    id="username"
-                                    name="username"
-                                    type="text"
-                                    autoComplete="username"
-                                    value={form.data.username}
-                                    onChange={(event) => form.setData('username', event.target.value)}
-                                    placeholder="Masukkan username"
-                                />
-                            </div>
-                            {errors.username && <p className="field-error">{errors.username}</p>}
-                        </div>
-
-                        <div className="form-group">
-                            <div className="label-row">
-                                <label htmlFor="password">Password</label>
-                            </div>
-                            <div className="input-wrap">
-                                <Lock className="input-icon" size={16} />
-                                <input
-                                    id="password"
-                                    name="password"
-                                    type={showPassword ? 'text' : 'password'}
-                                    autoComplete="current-password"
-                                    value={form.data.password}
-                                    onChange={(event) => form.setData('password', event.target.value)}
-                                    placeholder="Masukkan password"
-                                />
-                                <button
-                                    type="button"
-                                    className="eye-btn"
-                                    onClick={() => setShowPassword((visible) => !visible)}
-                                    aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-                                >
-                                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                                </button>
-                            </div>
-                            {errors.password && <p className="field-error">{errors.password}</p>}
-                        </div>
-
-                        <button type="submit" className="btn-login" disabled={form.processing}>
                             {form.processing ? 'Memproses…' : 'Login'}
-                            <ArrowRight size={16} strokeWidth={2.5} />
                         </button>
                     </form>
-                </div>
 
-                <div className="login-footer-txt">
-                    EL DU Cafe &bull; Jl. Bangau Sakti, Pekanbaru
-                </div>
-            </div>
+                    <p className="login-footer">
+                        Setiap Tegukan Punya Cerita • Jl. Bangau Sakti, Pekanbaru
+                    </p>
+                </section>
+            </main>
+
+            <FlashToast success={flash.success} error={flash.error} />
         </>
     );
 }

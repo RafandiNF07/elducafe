@@ -75,6 +75,10 @@ Route::middleware('auth')->group(function () {
         ->middleware('role:Pegawai')
         ->name('payments.index');
 
+    Route::get('/payments/{transaksi}', [PaymentController::class, 'show'])
+        ->middleware('role:Pegawai')
+        ->name('payments.show');
+
     Route::patch('/transactions/{transaksi}/payment', [PaymentController::class, 'update'])
         ->middleware('role:Pegawai')
         ->name('payments.update');
