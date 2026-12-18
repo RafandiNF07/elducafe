@@ -188,3 +188,30 @@ it('menghitung total pendapatan menggunakan rumus tunggal bersama ReportService'
     expect(app(Sistem::class)->hitungTotalPendapatan([$transaksiA, $transaksiB]))
         ->toBe('40000.00');
 });
+
+it('rekap pendapatan memanggil ReportService::summarize hanya satu kali', function () {
+    $transaksi = Transaksi::factory()->make([
+        'totalHarga' => '40000.00',
+        'statusPembayaran' => Transaksi::STATUS_LUNAS,
+    ]);
+
+    $this->mock(ReportService::class, function ($mock) use ($transaksi) {
+        $mock->shouldReceive('dailyTransactions')
+            ->once()
+            ->andReturn(new Collection([$transaksi]));
+
+        $mock->shouldReceive('summarize')
+            ->once()
+            ->andReturn([
+                'total_amount' => '40000.00',
+                'paid_amount' => '40000.00',
+                'unpaid_amount' => '0.00',
+                'transaction_count' => 1,
+            ]);
+    });
+
+    $rekap = app(Sistem::class)->ambilRekapPendapatan(now('Asia/Jakarta')->toDateString());
+
+    expect($rekap['total_amount'])->toBe('40000.00')
+        ->and($rekap['paid_amount'])->toBe('40000.00');
+});

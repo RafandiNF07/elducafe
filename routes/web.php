@@ -63,6 +63,14 @@ Route::middleware('auth')->group(function () {
         ->middleware('role:Pegawai')
         ->name('orders.index');
 
+    Route::get('/orders/{transaksi}', [OrderController::class, 'show'])
+        ->middleware('role:Pegawai')
+        ->name('orders.show');
+
+    Route::post('/orders/preview', [OrderController::class, 'preview'])
+        ->middleware('role:Pegawai')
+        ->name('orders.preview');
+
     Route::post('/orders', [OrderController::class, 'store'])
         ->middleware('role:Pegawai')
         ->name('orders.store');

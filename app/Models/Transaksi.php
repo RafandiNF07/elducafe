@@ -129,9 +129,7 @@ class Transaksi extends Model
      */
     public static function ubahNomorMeja(string $idTransaksi, int $noMejaBaru): bool
     {
-        return self::query()
-            ->whereKey($idTransaksi)
-            ->update(['noMeja' => $noMejaBaru]) > 0;
+        return self::perbaruiNomorMeja($idTransaksi, $noMejaBaru);
     }
 
     /**
@@ -159,10 +157,16 @@ class Transaksi extends Model
      * (class diagram & sequence diagram Transaksi).
      *
      * @param  array<int, DetailTransaksi|array{idMenu: int, hargaSatuan: string, jumlah: int, subtotal: string}>  $itemPesanan
+     * @param  self|null  $transaksiTersimpan  Diisi model transaksi yang baru disimpan bila berhasil.
      */
-    public static function simpanTransaksi(int $idAkun, array $itemPesanan, int $noMeja, string $totalHarga): bool
-    {
-        return DB::transaction(function () use ($idAkun, $itemPesanan, $noMeja, $totalHarga): bool {
+    public static function simpanTransaksi(
+        int $idAkun,
+        array $itemPesanan,
+        int $noMeja,
+        string $totalHarga,
+        ?self &$transaksiTersimpan = null,
+    ): bool {
+        return DB::transaction(function () use ($idAkun, $itemPesanan, $noMeja, $totalHarga, &$transaksiTersimpan): bool {
             $transaksi = self::create([
                 'idAkun' => $idAkun,
                 'tanggal' => now('Asia/Jakarta'),
@@ -184,6 +188,8 @@ class Transaksi extends Model
                     subtotal: (string) $detail->subtotal,
                 );
             }
+
+            $transaksiTersimpan = $transaksi;
 
             return $transaksi->exists;
         });
@@ -207,9 +213,16 @@ class Transaksi extends Model
      */
     public static function ambilDetailTransaksi(string $idTransaksi): self
     {
-        return self::query()
-            ->with(['detailTransaksi.menu', 'akun'])
+        $transaksi = self::query()
+            ->with('akun')
             ->findOrFail($idTransaksi);
+
+        $transaksi->setRelation(
+            'detailTransaksi',
+            DetailTransaksi::ambilDetail($idTransaksi),
+        );
+
+        return $transaksi;
     }
 
     /**
@@ -233,6 +246,7 @@ class Transaksi extends Model
 
         return self::query()
             ->whereDate('tanggal', $date)
+            ->latest('tanggal')
             ->get();
     }
 

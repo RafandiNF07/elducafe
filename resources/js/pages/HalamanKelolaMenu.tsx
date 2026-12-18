@@ -12,38 +12,63 @@ import type { MenuItem, SharedProps } from '../types';
 interface MenusProps extends SharedProps {
     menus: MenuItem[];
     editing?: MenuItem | null;
+    formDefaults?: { nama: string; harga: string; kategori: Category };
 }
 
 type Category = 'Makanan' | 'Minuman';
 type ModalMode = 'create' | 'edit' | null;
 
-const priceInputValue = (value: string | undefined): string =>
-    (value ?? '').replace(/\.00$/, '').replace(/[^\d]/g, '');
+const priceInputValue = (value: string | undefined): string => {
+    const normalized = (value ?? '').replace(',', '.');
 
-export default function HalamanKelolaMenu({ auth, flash, errors, menus, editing }: MenusProps) {
+    if (normalized === '' || Number(normalized) === 0) {
+        return '';
+    }
+
+    return normalized.replace(/\.00$/, '');
+};
+
+const sanitizePriceInput = (value: string): string => {
+    const normalized = value.replace(',', '.').replace(/[^\d.]/g, '');
+    const [whole, ...fraction] = normalized.split('.');
+
+    return fraction.length > 0 ? `${whole}.${fraction.join('').slice(0, 2)}` : whole;
+};
+
+export default function HalamanKelolaMenu({
+    auth,
+    flash,
+    errors,
+    menus,
+    editing,
+    formDefaults,
+}: MenusProps) {
     const [modal, setModal] = useState<ModalMode>(editing ? 'edit' : null);
     const [menuBeingEdited, setMenuBeingEdited] = useState<MenuItem | null>(editing ?? null);
     const [menuToDelete, setMenuToDelete] = useState<MenuItem | null>(null);
+    const [deleting, setDeleting] = useState(false);
     const [categoryFilter, setCategoryFilter] = useState<'Semua' | Category>('Semua');
 
     const filteredMenus = menus.filter(
         (menu) => categoryFilter === 'Semua' || menu.kategori === categoryFilter,
     );
 
+    const emptyForm = {
+        nama: formDefaults?.nama ?? '',
+        harga: priceInputValue(formDefaults?.harga),
+        kategori: (formDefaults?.kategori ?? 'Makanan') as Category,
+    };
+
     const form = useForm({
-        nama: editing?.nama ?? '',
-        harga: priceInputValue(editing?.harga),
-        kategori: (editing?.kategori ?? 'Makanan') as Category,
+        nama: editing?.nama ?? emptyForm.nama,
+        harga: priceInputValue(editing?.harga ?? emptyForm.harga),
+        kategori: (editing?.kategori ?? emptyForm.kategori) as Category,
     });
 
     const openCreate = () => {
         setMenuBeingEdited(null);
         setModal('create');
-        form.setData({
-            nama: '',
-            harga: '',
-            kategori: 'Makanan',
-        });
+        form.setData(emptyForm);
         form.clearErrors();
     };
 
@@ -91,14 +116,21 @@ export default function HalamanKelolaMenu({ auth, flash, errors, menus, editing 
     };
 
     const submitDelete = () => {
-        if (menuToDelete) {
-            router.delete(`/menus/${menuToDelete.idMenu}`, {
-                preserveState: true,
-                onSuccess: () => {
-                    setMenuToDelete(null);
-                },
-            });
+        if (menuToDelete === null || deleting) {
+            return;
         }
+
+        setDeleting(true);
+
+        router.delete(`/menus/${menuToDelete.idMenu}`, {
+            preserveState: true,
+            onSuccess: () => {
+                setMenuToDelete(null);
+            },
+            onFinish: () => {
+                setDeleting(false);
+            },
+        });
     };
 
     const menuError = errors.menu;
@@ -120,7 +152,7 @@ export default function HalamanKelolaMenu({ auth, flash, errors, menus, editing 
                         }
                     />
 
-                    {menuError && !modal && (
+                    {menuError && !modal && !menuToDelete && (
                         <div className="alert error" role="alert">
                             {menuError}
                         </div>
@@ -243,12 +275,12 @@ export default function HalamanKelolaMenu({ auth, flash, errors, menus, editing 
                                     <input
                                         id="menu-price"
                                         name="harga"
-                                        inputMode="numeric"
+                                        inputMode="decimal"
                                         value={form.data.harga}
                                         onChange={(event) =>
                                             form.setData(
                                                 'harga',
-                                                event.target.value.replace(/\D/g, ''),
+                                                sanitizePriceInput(event.target.value),
                                             )
                                         }
                                         placeholder="0"
@@ -297,11 +329,17 @@ export default function HalamanKelolaMenu({ auth, flash, errors, menus, editing 
                                     Menu yang dihapus tidak akan tampil lagi di halaman kasir.
                                     Tindakan ini tidak dapat dibatalkan.
                                 </p>
+                                {menuError && (
+                                    <div className="alert error" role="alert">
+                                        {menuError}
+                                    </div>
+                                )}
                                 <div className="modal-actions">
                                     <button
                                         type="button"
                                         className="secondary"
                                         onClick={() => setMenuToDelete(null)}
+                                        disabled={deleting}
                                     >
                                         Batal
                                     </button>
@@ -309,9 +347,9 @@ export default function HalamanKelolaMenu({ auth, flash, errors, menus, editing 
                                         type="button"
                                         className="danger"
                                         onClick={submitDelete}
-                                        disabled={form.processing}
+                                        disabled={deleting}
                                     >
-                                        Konfirmasi
+                                        {deleting ? 'Menghapus…' : 'Konfirmasi'}
                                     </button>
                                 </div>
                             </div>

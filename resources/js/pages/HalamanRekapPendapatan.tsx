@@ -8,6 +8,15 @@ import StatusBadge from '../components/StatusBadge';
 import { formatRupiah } from '../money';
 import type { ReportsDailyPageProps } from '../types';
 
+const formatDate = (value: string): string =>
+    new Date(`${value}T00:00:00+07:00`).toLocaleDateString('id-ID', {
+        weekday: 'long',
+        day: '2-digit',
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'Asia/Jakarta',
+    });
+
 export default function HalamanRekapPendapatan({
     auth,
     flash,
@@ -29,7 +38,11 @@ export default function HalamanRekapPendapatan({
                 <AppShell user={auth.user} active="rekap">
                     <PageHeader
                         title="Rekapitulasi Pendapatan"
-                        subtitle="Ringkasan dihitung dari transaksi pada hari berjalan."
+                        subtitle={
+                            summary
+                                ? `Ringkasan transaksi untuk ${formatDate(summary.date)}.`
+                                : 'Ringkasan dihitung dari transaksi pada hari berjalan.'
+                        }
                         action={
                             <div className="date-pill">
                                 <Icon name="calendar" size={16} /> Hari ini
@@ -106,7 +119,11 @@ export default function HalamanRekapPendapatan({
                                                     key={transaction.idTransaksi}
                                                     type="button"
                                                     className="today-row"
-                                                    onClick={() => router.visit('/transactions')}
+                                                    onClick={() =>
+                                                        router.visit(
+                                                            `/transactions/${transaction.idTransaksi}`,
+                                                        )
+                                                    }
                                                 >
                                                     <span>
                                                         <b>{transaction.idTransaksi}</b>

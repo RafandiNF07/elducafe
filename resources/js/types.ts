@@ -42,6 +42,11 @@ export interface OrderItemForm {
     quantity: number;
 }
 
+export interface OrderTransactionSummary extends TransactionSummary {
+    detailTransaksi?: TransactionItemDisplay[];
+    items?: TransactionItemDisplay[];
+}
+
 export interface CartItem extends MenuItem {
     quantity: number;
     jumlah: number;
@@ -86,7 +91,8 @@ export interface TransactionDisplay extends TransactionSummary {
 
 export interface OrdersPageProps extends SharedProps {
     menus: MenuItem[];
-    transactions: TransactionDisplay[];
+    transactions: OrderTransactionSummary[];
+    selected?: TransactionDisplay | null;
 }
 
 export interface PaymentsPageProps extends SharedProps {

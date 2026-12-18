@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Transaksi;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -9,7 +10,7 @@ class StoreOrderRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->isPegawai() === true;
+        return $this->user()?->can('createOrder', Transaksi::class) ?? false;
     }
 
     protected function prepareForValidation(): void

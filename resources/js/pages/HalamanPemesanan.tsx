@@ -1,13 +1,13 @@
-import { Head, router } from '@inertiajs/react';
-import { useState } from 'react';
+import { Head, router, usePage } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
 import AppShell from '../components/AppShell';
 import EmptyState from '../components/EmptyState';
 import FlashToast from '../components/FlashToast';
 import Icon from '../components/Icon';
 import Segments from '../components/Segments';
 import StatusBadge from '../components/StatusBadge';
-import { formatRupiah, fromCents, mulPrice } from '../money';
-import type { MenuItem, OrdersPageProps, TransactionDisplay } from '../types';
+import { formatRupiah } from '../money';
+import type { MenuItem, OrderTransactionSummary, OrdersPageProps } from '../types';
 
 type Category = 'Makanan' | 'Minuman';
 type OrderTab = 'new' | 'saved';
@@ -17,20 +17,42 @@ interface CartEntry {
     quantity: number;
 }
 
+const getCsrfHeaders = (): Record<string, string> => {
+    const xsrfMatch = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+
+    if (xsrfMatch?.[1]) {
+        return { 'X-XSRF-TOKEN': decodeURIComponent(xsrfMatch[1]) };
+    }
+
+    const metaToken =
+        document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '';
+
+    return metaToken !== '' ? { 'X-CSRF-TOKEN': metaToken } : {};
+};
+
 export default function HalamanPemesanan({
     auth,
     flash,
     errors,
     menus,
     transactions,
+    selected,
 }: OrdersPageProps) {
+    const { url } = usePage();
+    const onSavedDetail = selected !== null && selected !== undefined;
     const [search, setSearch] = useState('');
     const [categoryFilter, setCategoryFilter] = useState<'Semua' | Category>('Semua');
     const [cart, setCart] = useState<CartEntry[]>([]);
     const [tableNumber, setTableNumber] = useState('');
-    const [tab, setTab] = useState<OrderTab>('new');
-    const [selectedSavedId, setSelectedSavedId] = useState<string | null>(null);
-    const [newTableNumber, setNewTableNumber] = useState('');
+    const [tab, setTab] = useState<OrderTab>(selected ? 'saved' : 'new');
+    const activeTab: OrderTab = onSavedDetail ? 'saved' : tab;
+    const selectedSaved = onSavedDetail ? selected : null;
+    const [newTableNumber, setNewTableNumber] = useState(
+        selected ? String(selected.noMeja) : '',
+    );
+    const [tableFormFor, setTableFormFor] = useState<string | null>(
+        selected ? selected.idTransaksi : null,
+    );
     const [validationError, setValidationError] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [updatingTableSubmitting, setUpdatingTableSubmitting] = useState(false);
@@ -42,13 +64,102 @@ export default function HalamanPemesanan({
         return matchesCategory && matchesSearch;
     });
 
-    const totalCents = cart.reduce(
-        (sum, entry) => sum + mulPrice(entry.menu.harga, Math.max(0, entry.quantity)),
-        0,
-    );
+    const cartKey = cart.map((entry) => `${entry.menu.idMenu}:${entry.quantity}`).join('|');
+    const previewReady =
+        cart.length > 0 &&
+        cart.every((entry) => entry.quantity >= 1 && Number.isFinite(entry.quantity));
+    const [preview, setPreview] = useState<{
+        cartKey: string;
+        rincian: { menu_id: number; subtotal: string }[];
+        totalHarga: string;
+    } | null>(null);
 
-    const selectedSaved =
-        transactions.find((transaction) => transaction.idTransaksi === selectedSavedId) ?? null;
+    useEffect(() => {
+        if (!previewReady) {
+            return;
+        }
+
+        let ignore = false;
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => {
+            fetch('/orders/preview', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    ...getCsrfHeaders(),
+                },
+                body: JSON.stringify({
+                    noMeja: null,
+                    items: cart.map((entry) => ({
+                        idMenu: entry.menu.idMenu,
+                        jumlah: entry.quantity,
+                    })),
+                }),
+                signal: controller.signal,
+            })
+                .then((response) => (response.ok ? response.json() : null))
+                .then((data) => {
+                    if (ignore) {
+                        return;
+                    }
+
+                    if (data === null) {
+                        setPreview(null);
+
+                        return;
+                    }
+
+                    setPreview({
+                        cartKey,
+                        rincian: data.rincian,
+                        totalHarga: data.totalHarga,
+                    });
+                })
+                .catch(() => {
+                    if (!ignore) {
+                        setPreview(null);
+                    }
+                });
+        }, 120);
+
+        return () => {
+            ignore = true;
+            window.clearTimeout(timer);
+            controller.abort();
+        };
+    }, [cart, cartKey, previewReady]);
+
+    const serverSubtotalLabel = (entry: CartEntry): string => {
+        if (entry.quantity < 1) {
+            return formatRupiah('0.00');
+        }
+
+        const matched = preview?.rincian.find((item) => item.menu_id === entry.menu.idMenu);
+
+        if (matched) {
+            return formatRupiah(matched.subtotal);
+        }
+
+        return '…';
+    };
+
+    const serverTotalLabel = (): string => {
+        if (cart.length === 0) {
+            return formatRupiah('0.00');
+        }
+
+        if (!previewReady) {
+            return '—';
+        }
+
+        if (preview !== null) {
+            return formatRupiah(preview.totalHarga);
+        }
+
+        return 'Menghitung…';
+    };
 
     const serverOrderError =
         errors.items ??
@@ -86,11 +197,17 @@ export default function HalamanPemesanan({
 
     const removeItem = (menuId: number) => {
         setValidationError(null);
-        setCart((current) => current.filter((entry) => entry.menu.idMenu !== menuId));
+        const next = cart.filter((entry) => entry.menu.idMenu !== menuId);
+        setCart(next);
+
+        if (next.length === 0) {
+            setPreview(null);
+        }
     };
 
     const resetNewOrder = () => {
         setCart([]);
+        setPreview(null);
         setTableNumber('');
         setValidationError(null);
     };
@@ -140,6 +257,7 @@ export default function HalamanPemesanan({
                 preserveState: true,
                 onSuccess: () => {
                     setCart([]);
+                    setPreview(null);
                     setTableNumber('');
                     setValidationError(null);
                 },
@@ -151,30 +269,36 @@ export default function HalamanPemesanan({
     };
 
     const showSavedTab = () => {
+        if (url.startsWith('/orders/')) {
+            router.get('/orders', {}, { preserveScroll: true, preserveState: true });
+        }
         setTab('saved');
-        setSelectedSavedId(null);
         setNewTableNumber('');
         setValidationError(null);
     };
 
-    const openSaved = (transaction: TransactionDisplay) => {
-        setSelectedSavedId(transaction.idTransaksi);
-        setNewTableNumber(String(transaction.noMeja));
+    const openSaved = (transaction: OrderTransactionSummary) => {
         setValidationError(null);
+        router.get(
+            `/orders/${transaction.idTransaksi}`,
+            {},
+            { preserveScroll: true, preserveState: true },
+        );
     };
 
     const closeSaved = () => {
-        setSelectedSavedId(null);
         setNewTableNumber('');
         setValidationError(null);
+        setTab('saved');
+        router.get('/orders', {}, { preserveScroll: true, preserveState: true });
     };
 
     const saveTable = () => {
-        if (selectedSaved === null || updatingTableSubmitting) {
+        if (!selectedSaved || updatingTableSubmitting) {
             return;
         }
 
-        if (newTableNumber.trim() === '' || Number(newTableNumber) < 1) {
+        if (tableInputValue.trim() === '' || Number(tableInputValue) < 1) {
             setValidationError('Nomor meja wajib diisi dengan benar.');
 
             return;
@@ -185,7 +309,7 @@ export default function HalamanPemesanan({
 
         router.patch(
             `/transactions/${selectedSaved.idTransaksi}/table`,
-            { noMeja: newTableNumber, table_number: newTableNumber },
+            { noMeja: tableInputValue, table_number: tableInputValue },
             {
                 preserveScroll: true,
                 preserveState: true,
@@ -196,7 +320,15 @@ export default function HalamanPemesanan({
         );
     };
 
-    const tableError = validationError === 'Nomor meja wajib diisi dengan benar.' || Boolean(serverTableError);
+    const tableInputValue =
+        selectedSaved && tableFormFor === selectedSaved.idTransaksi
+            ? newTableNumber
+            : selectedSaved
+              ? String(selectedSaved.noMeja)
+              : '';
+
+    const tableError =
+        validationError === 'Nomor meja wajib diisi dengan benar.' || Boolean(serverTableError);
     const orderError = validationError ?? serverOrderError ?? serverTableError;
 
     return (
@@ -265,8 +397,15 @@ export default function HalamanPemesanan({
                             <div className="order-switch">
                                 <button
                                     type="button"
-                                    className={tab === 'new' ? 'active' : ''}
+                                    className={activeTab === 'new' ? 'active' : ''}
                                     onClick={() => {
+                                        if (url.startsWith('/orders/')) {
+                                            router.get(
+                                                '/orders',
+                                                {},
+                                                { preserveScroll: true, preserveState: true },
+                                            );
+                                        }
                                         setTab('new');
                                         setValidationError(null);
                                     }}
@@ -275,14 +414,14 @@ export default function HalamanPemesanan({
                                 </button>
                                 <button
                                     type="button"
-                                    className={tab === 'saved' ? 'active' : ''}
+                                    className={activeTab === 'saved' ? 'active' : ''}
                                     onClick={showSavedTab}
                                 >
                                     Tersimpan ({transactions.length})
                                 </button>
                             </div>
 
-                            {tab === 'new' ? (
+                            {activeTab === 'new' ? (
                                 <>
                                     <div className="order-title">
                                         <h2>Pesanan Baru</h2>
@@ -320,16 +459,7 @@ export default function HalamanPemesanan({
                                                         {formatRupiah(entry.menu.harga)} per porsi
                                                     </small>
                                                 </div>
-                                                <strong>
-                                                    {formatRupiah(
-                                                        fromCents(
-                                                            mulPrice(
-                                                                entry.menu.harga,
-                                                                Math.max(0, entry.quantity),
-                                                            ),
-                                                        ),
-                                                    )}
-                                                </strong>
+                                                <strong>{serverSubtotalLabel(entry)}</strong>
                                                 <div className="quantity-control">
                                                     <button
                                                         type="button"
@@ -397,7 +527,7 @@ export default function HalamanPemesanan({
                                     <div className="order-footer">
                                         <div>
                                             <span>Total harga</span>
-                                            <b>{formatRupiah(fromCents(totalCents))}</b>
+                                            <b>{serverTotalLabel()}</b>
                                         </div>
                                         <button
                                             type="button"
@@ -438,18 +568,19 @@ export default function HalamanPemesanan({
                                         <input
                                             className={tableError ? 'invalid' : ''}
                                             inputMode="numeric"
-                                            value={newTableNumber}
+                                            value={tableInputValue}
                                             onChange={(event) => {
                                                 setNewTableNumber(
                                                     event.target.value.replace(/\D/g, ''),
                                                 );
+                                                setTableFormFor(selectedSaved.idTransaksi);
                                                 setValidationError(null);
                                             }}
                                         />
                                     </label>
 
                                     <div className="cart-list saved">
-                                        {selectedSaved.detailTransaksi.map((item) => (
+                                        {(selectedSaved.detailTransaksi ?? []).map((item) => (
                                             <div key={item.idDetail} className="saved-item">
                                                 <span>
                                                     <b>{item.nama ?? item.menu_name}</b>

@@ -10,7 +10,7 @@ class UpdatePaymentRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->isPegawai() === true;
+        return $this->user()?->can('updateStatus', Transaksi::class) ?? false;
     }
 
     protected function prepareForValidation(): void

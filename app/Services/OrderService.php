@@ -2,11 +2,9 @@
 
 namespace App\Services;
 
-use App\Models\DetailTransaksi;
 use App\Models\Menu;
 use App\Models\Transaksi;
 use App\Support\Money;
-use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 class OrderService
@@ -22,54 +20,51 @@ class OrderService
      */
     public function createOrder(int $tableNumber, array $items, int $createdBy): Transaksi
     {
-        return DB::transaction(function () use ($tableNumber, $items, $createdBy): Transaksi {
-            $menuIds = collect($items)->pluck('menu_id')->all();
+        $menuIds = collect($items)->pluck('menu_id')->all();
 
-            $menus = Menu::query()
-                ->whereIn('idMenu', $menuIds)
-                ->get()
-                ->keyBy('idMenu');
+        $menus = Menu::query()
+            ->whereIn('idMenu', $menuIds)
+            ->get()
+            ->keyBy('idMenu');
 
-            $details = [];
-            $totalCents = 0;
+        $details = [];
+        $totalCents = 0;
 
-            foreach ($items as $item) {
-                $menu = $menus->get($item['menu_id']);
+        foreach ($items as $item) {
+            $menu = $menus->get($item['menu_id']);
 
-                if ($menu === null) {
-                    throw new RuntimeException('Menu tidak ditemukan.');
-                }
-
-                $jumlah = (int) $item['quantity'];
-                $hargaSatuan = (string) $menu->harga;
-                $subtotal = Money::mul($hargaSatuan, $jumlah);
-
-                $details[] = [
-                    'idMenu' => $menu->idMenu,
-                    'hargaSatuan' => $hargaSatuan,
-                    'jumlah' => $jumlah,
-                    'subtotal' => $subtotal,
-                ];
-
-                $totalCents += Money::toCents($subtotal);
+            if ($menu === null) {
+                throw new RuntimeException('Menu tidak ditemukan.');
             }
 
-            $transaksi = Transaksi::create([
-                'tanggal' => now('Asia/Jakarta'),
-                'noMeja' => $tableNumber,
-                'totalHarga' => Money::fromCents($totalCents),
-                'statusPembayaran' => Transaksi::STATUS_BELUM_LUNAS,
-                'idAkun' => $createdBy,
-            ]);
+            $jumlah = (int) $item['quantity'];
+            $hargaSatuan = (string) $menu->harga;
+            $subtotal = Money::mul($hargaSatuan, $jumlah);
 
-            foreach ($details as $detail) {
-                DetailTransaksi::create(array_merge($detail, [
-                    'idTransaksi' => $transaksi->idTransaksi,
-                ]));
-            }
+            $details[] = [
+                'idMenu' => $menu->idMenu,
+                'hargaSatuan' => $hargaSatuan,
+                'jumlah' => $jumlah,
+                'subtotal' => $subtotal,
+            ];
 
-            return $transaksi->load('detailTransaksi');
-        });
+            $totalCents += Money::toCents($subtotal);
+        }
+
+        $transaksi = null;
+        $tersimpan = Transaksi::simpanTransaksi(
+            $createdBy,
+            $details,
+            $tableNumber,
+            Money::fromCents($totalCents),
+            $transaksi,
+        );
+
+        if (! $tersimpan || $transaksi === null) {
+            throw new RuntimeException('Transaksi gagal disimpan.');
+        }
+
+        return $transaksi->load('detailTransaksi');
     }
 
     /**
@@ -79,7 +74,7 @@ class OrderService
      */
     public function updateTableNumber(Transaksi $transaction, int $tableNumber): Transaksi
     {
-        Transaksi::ubahNomorMeja($transaction->idTransaksi, $tableNumber);
+        Transaksi::perbaruiNomorMeja($transaction->idTransaksi, $tableNumber);
 
         return $transaction->fresh();
     }

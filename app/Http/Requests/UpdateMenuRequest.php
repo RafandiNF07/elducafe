@@ -18,7 +18,7 @@ class UpdateMenuRequest extends FormRequest
 
     public function authorize(): bool
     {
-        return $this->user()?->isOwner() === true;
+        return $this->user()?->can('update', $this->menu()) ?? false;
     }
 
     public function rules(): array

@@ -7,6 +7,7 @@ use App\Http\Requests\UpdateMenuRequest;
 use App\Models\Menu;
 use App\Services\Sistem;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
@@ -27,6 +28,7 @@ class MenuController extends Controller
 
         return Inertia::render('HalamanKelolaMenu', [
             'menus' => $menus,
+            'formDefaults' => $this->sistem->mintaFormulirMenu(),
         ]);
     }
 
@@ -41,6 +43,7 @@ class MenuController extends Controller
         return Inertia::render('HalamanKelolaMenu', [
             'menus' => $menus,
             'editing' => $this->menuProps($menu),
+            'formDefaults' => $this->sistem->mintaFormulirMenu(),
         ]);
     }
 
@@ -53,6 +56,8 @@ class MenuController extends Controller
 
         try {
             $this->sistem->tambahMenu($data['nama'], $data['harga'], $data['kategori']);
+        } catch (ValidationException $exception) {
+            throw $exception;
         } catch (Throwable $exception) {
             report($exception);
 
@@ -76,6 +81,8 @@ class MenuController extends Controller
 
         try {
             $this->sistem->ubahMenu($menu->idMenu, $data['nama'], $data['harga'], $data['kategori']);
+        } catch (ValidationException $exception) {
+            throw $exception;
         } catch (Throwable $exception) {
             report($exception);
 

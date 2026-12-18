@@ -159,7 +159,7 @@ class Sistem
      * @param  array<int, array{idMenu: int, menu_id?: int, jumlah: int, quantity?: int}>  $itemPesanan
      */
     /**
-     * @return array{items: array<int, array{menu_id: int, quantity: int}>, totalHarga: string}
+     * @return array{items: array<int, array{menu_id: int, quantity: int}>, rincian: array<int, array<string, mixed>>, totalHarga: string}
      */
     public function kirimPesanan(array $itemPesanan, int $noMeja): array
     {
@@ -174,9 +174,41 @@ class Sistem
             'quantity' => (int) ($item['jumlah'] ?? $item['quantity']),
         ])->all();
 
+        $menuIds = collect($items)->pluck('menu_id')->unique()->values()->all();
+        $menus = Menu::query()->whereIn('idMenu', $menuIds)->get()->keyBy('idMenu');
+
+        $rincian = [];
+        $totalCents = 0;
+
+        foreach ($items as $item) {
+            $menu = $menus->get($item['menu_id']);
+
+            if ($menu === null) {
+                throw ValidationException::withMessages([
+                    'items' => 'Menu tidak ditemukan.',
+                ]);
+            }
+
+            $hargaSatuan = (string) $menu->harga;
+            $jumlah = (int) $item['quantity'];
+            $subtotal = Money::mul($hargaSatuan, $jumlah);
+            $totalCents += Money::toCents($subtotal);
+
+            $rincian[] = [
+                'idMenu' => $menu->idMenu,
+                'menu_id' => $menu->idMenu,
+                'nama' => $menu->nama,
+                'hargaSatuan' => $hargaSatuan,
+                'jumlah' => $jumlah,
+                'quantity' => $jumlah,
+                'subtotal' => $subtotal,
+            ];
+        }
+
         return [
             'items' => $items,
-            'totalHarga' => $this->hitungTotalHarga($itemPesanan),
+            'rincian' => $rincian,
+            'totalHarga' => Money::fromCents($totalCents),
         ];
     }
 
@@ -340,9 +372,11 @@ class Sistem
                 throw new UnexpectedValueException('Status pembayaran transaksi tidak valid.');
             }
 
+            $ringkasan = $this->reportService->summarize($daftarTransaksi);
+
             return [
                 'date' => $date,
-                ...$this->reportService->summarize($daftarTransaksi),
+                ...$ringkasan,
                 'transactions' => $daftarTransaksi,
             ];
         } catch (Throwable $exception) {

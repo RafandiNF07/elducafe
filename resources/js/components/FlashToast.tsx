@@ -1,12 +1,28 @@
+import { usePage } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
+
 interface FlashToastProps {
     success?: string | null;
     error?: string | null;
 }
 
 export default function FlashToast({ success, error }: FlashToastProps) {
-    const message = error ?? success;
+    const { props } = usePage();
+    const flashRef = props.flash;
+    const message = error ?? success ?? '';
+    const [dismissedRef, setDismissedRef] = useState<unknown>(null);
 
-    if (!message) {
+    useEffect(() => {
+        if (message === '') {
+            return;
+        }
+
+        const timer = window.setTimeout(() => setDismissedRef(flashRef), 3000);
+
+        return () => window.clearTimeout(timer);
+    }, [flashRef, message]);
+
+    if (message === '' || dismissedRef === flashRef) {
         return null;
     }
 

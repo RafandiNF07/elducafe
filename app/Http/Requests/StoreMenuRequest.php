@@ -10,7 +10,7 @@ class StoreMenuRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->isOwner() === true;
+        return $this->user()?->can('create', Menu::class) ?? false;
     }
 
     public function rules(): array

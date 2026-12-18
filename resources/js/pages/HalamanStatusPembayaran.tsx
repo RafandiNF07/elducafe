@@ -23,18 +23,19 @@ export default function HalamanStatusPembayaran({
     const [submitting, setSubmitting] = useState(false);
     const [search, setSearch] = useState('');
     const [filter, setFilter] = useState<PaymentFilter>('Semua');
-    const selectedId = selected?.idTransaksi ?? null;
+    const activeSelected = selected;
+    const selectedId = activeSelected?.idTransaksi ?? null;
     const [pendingChoice, setPendingChoice] = useState<{
         id: string | null;
         status: 'Belum Lunas' | 'Lunas';
     }>({
         id: selectedId,
-        status: selected?.statusPembayaran ?? 'Belum Lunas',
+        status: activeSelected?.statusPembayaran ?? 'Belum Lunas',
     });
     const pendingStatus =
         pendingChoice.id === selectedId
             ? pendingChoice.status
-            : (selected?.statusPembayaran ?? 'Belum Lunas');
+            : (activeSelected?.statusPembayaran ?? 'Belum Lunas');
 
     const setPendingStatus = (status: 'Belum Lunas' | 'Lunas') => {
         setPendingChoice({ id: selectedId, status });
@@ -49,7 +50,7 @@ export default function HalamanStatusPembayaran({
         return matchesFilter && matchesSearch;
     });
 
-    const canMarkPaid = selected?.statusPembayaran === 'Belum Lunas';
+    const canMarkPaid = activeSelected?.statusPembayaran === 'Belum Lunas';
     const statusError = errors.statusPembayaran ?? errors.payment_status;
 
     const openDetail = (transaction: TransactionSummary) => {
@@ -60,15 +61,20 @@ export default function HalamanStatusPembayaran({
         );
     };
 
+    const cancelStatusChange = () => {
+        setPendingStatus(activeSelected?.statusPembayaran ?? 'Belum Lunas');
+        router.get('/payments', {}, { preserveScroll: true, preserveState: true });
+    };
+
     const submitStatusChange = () => {
-        if (selected === null || submitting || !canMarkPaid || pendingStatus !== 'Lunas') {
+        if (activeSelected === null || submitting || !canMarkPaid || pendingStatus !== 'Lunas') {
             return;
         }
 
         setSubmitting(true);
 
         router.patch(
-            `/transactions/${selected.idTransaksi}/payment`,
+            `/transactions/${activeSelected.idTransaksi}/payment`,
             { statusPembayaran: 'Lunas', payment_status: 'Lunas' },
             {
                 preserveScroll: true,
@@ -111,6 +117,11 @@ export default function HalamanStatusPembayaran({
                             />
 
                             {loadError && <p className="field-error">{loadError}</p>}
+                            {!activeSelected && statusError && (
+                                <div className="alert error" role="alert">
+                                    {statusError}
+                                </div>
+                            )}
 
                             <div className="payment-cards">
                                 {filteredTransactions.map((transaction) => (
@@ -118,7 +129,7 @@ export default function HalamanStatusPembayaran({
                                         key={transaction.idTransaksi}
                                         type="button"
                                         className={`payment-card ${
-                                            selected?.idTransaksi === transaction.idTransaksi
+                                            activeSelected?.idTransaksi === transaction.idTransaksi
                                                 ? 'selected'
                                                 : ''
                                         }`}
@@ -136,27 +147,33 @@ export default function HalamanStatusPembayaran({
                                 ))}
                             </div>
 
-                            {filteredTransactions.length === 0 && (
-                                <EmptyState
-                                    error
-                                    title="Transaksi tidak ditemukan"
-                                    text="Periksa kembali kode transaksi atau filter yang dipilih."
-                                />
-                            )}
+                            {filteredTransactions.length === 0 &&
+                                (transactions.length === 0 ? (
+                                    <EmptyState
+                                        title="Belum ada transaksi"
+                                        text="Transaksi yang tersimpan akan tampil di sini."
+                                    />
+                                ) : (
+                                    <EmptyState
+                                        error
+                                        title="Transaksi tidak ditemukan"
+                                        text="Periksa kembali kode transaksi atau filter yang dipilih."
+                                    />
+                                ))}
                         </section>
 
-                        {selected ? (
+                        {activeSelected ? (
                             <section className="card payment-detail">
                                 <div className="detail-title">
                                     <div>
-                                        <h2>{selected.idTransaksi}</h2>
-                                        <span>Meja {selected.noMeja}</span>
+                                        <h2>{activeSelected.idTransaksi}</h2>
+                                        <span>Meja {activeSelected.noMeja}</span>
                                     </div>
-                                    <StatusBadge status={selected.statusPembayaran} />
+                                    <StatusBadge status={activeSelected.statusPembayaran} />
                                 </div>
 
                                 <div className="detail-items">
-                                    {selected.detailTransaksi.map((item) => (
+                                    {activeSelected.detailTransaksi.map((item) => (
                                         <div key={item.idDetail}>
                                             <span>
                                                 <b>{item.nama ?? item.menu_name}</b>
@@ -172,11 +189,11 @@ export default function HalamanStatusPembayaran({
 
                                 <div className="payment-total">
                                     <span>Total yang harus dibayar</span>
-                                    <b>{formatRupiah(selected.totalHarga)}</b>
+                                    <b>{formatRupiah(activeSelected.totalHarga)}</b>
                                 </div>
 
                                 <div className="status-form">
-                                    {selected.statusPembayaran === 'Lunas' ? (
+                                    {activeSelected.statusPembayaran === 'Lunas' ? (
                                         <label>Pembayaran sudah lunas</label>
                                     ) : (
                                         <>
@@ -197,7 +214,7 @@ export default function HalamanStatusPembayaran({
                                             className="primary"
                                             onClick={submitStatusChange}
                                             disabled={
-                                                selected.statusPembayaran === 'Lunas' ||
+                                                activeSelected.statusPembayaran === 'Lunas' ||
                                                 pendingStatus !== 'Lunas' ||
                                                 submitting
                                             }
@@ -207,9 +224,7 @@ export default function HalamanStatusPembayaran({
                                         <button
                                             type="button"
                                             className="secondary"
-                                            onClick={() =>
-                                                setPendingStatus(selected.statusPembayaran)
-                                            }
+                                            onClick={cancelStatusChange}
                                             disabled={submitting}
                                         >
                                             Batal

@@ -26,7 +26,54 @@ it('menampilkan halaman pemesanan dengan menu dan transaksi hari ini untuk pegaw
             ->where('menus.0.name', 'Nasi Goreng')
             ->has('transactions', 1)
             ->where('transactions.0.table_number', 5)
+            ->missing('transactions.0.detailTransaksi')
+            ->missing('transactions.0.items')
+            ->where('selected', null)
         );
+});
+
+it('memuat detail transaksi tersimpan hanya saat dipilih', function () {
+    $pegawai = Akun::factory()->pegawai()->create();
+    $menu = Menu::factory()->create(['nama' => 'Nasi Goreng', 'harga' => 15000]);
+    $transaksi = Transaksi::factory()->create([
+        'idTransaksi' => 'TRX010',
+        'tanggal' => now('Asia/Jakarta'),
+        'noMeja' => 7,
+        'totalHarga' => 30000,
+        'statusPembayaran' => Transaksi::STATUS_BELUM_LUNAS,
+        'idAkun' => $pegawai->idAkun,
+    ]);
+    DetailTransaksi::factory()->forMenu($menu, 2)->create([
+        'idTransaksi' => $transaksi->idTransaksi,
+    ]);
+
+    $this->actingAs($pegawai)
+        ->get(route('orders.show', $transaksi))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('HalamanPemesanan')
+            ->has('transactions', 1)
+            ->missing('transactions.0.detailTransaksi')
+            ->where('selected.idTransaksi', 'TRX010')
+            ->where('selected.noMeja', 7)
+            ->where('selected.detailTransaksi.0.nama', 'Nasi Goreng')
+            ->where('selected.detailTransaksi.0.jumlah', 2)
+            ->where('selected.detailTransaksi.0.subtotal', '30000.00')
+        );
+});
+
+it('menolak akses detail pesanan tersimpan untuk owner dan tamu', function () {
+    $owner = Akun::factory()->owner()->create();
+    $transaksi = Transaksi::factory()->create();
+
+    $this->get(route('orders.show', $transaksi))->assertRedirect(route('login'));
+    $this->actingAs($owner)->get(route('orders.show', $transaksi))->assertForbidden();
+});
+
+it('menampilkan 404 saat detail pesanan tersimpan tidak ditemukan', function () {
+    $pegawai = Akun::factory()->pegawai()->create();
+
+    $this->actingAs($pegawai)->get(route('orders.show', 'TRX99999'))->assertNotFound();
 });
 
 it('menampilkan transaksi hari ini terbaru terlebih dahulu', function () {
@@ -186,6 +233,52 @@ it('membaca nama menu terbaru dari relasi pada detail transaksi', function () {
 
     expect($detail->menu?->nama)->toBe('Nasi Goreng Komplit')
         ->and($detail->hargaSatuan)->toBe('15000.00');
+});
+
+it('menghitung rincian dan total pesanan di server tanpa menyimpan transaksi', function () {
+    $pegawai = Akun::factory()->pegawai()->create();
+    $menu = Menu::factory()->create(['nama' => 'Nasi Goreng', 'harga' => 15000]);
+
+    $this->actingAs($pegawai)
+        ->postJson(route('orders.preview'), [
+            'noMeja' => 5,
+            'items' => [
+                ['idMenu' => $menu->idMenu, 'jumlah' => 2],
+            ],
+        ])
+        ->assertOk()
+        ->assertJsonPath('totalHarga', '30000.00')
+        ->assertJsonPath('rincian.0.menu_id', $menu->idMenu)
+        ->assertJsonPath('rincian.0.nama', 'Nasi Goreng')
+        ->assertJsonPath('rincian.0.hargaSatuan', '15000.00')
+        ->assertJsonPath('rincian.0.jumlah', 2)
+        ->assertJsonPath('rincian.0.subtotal', '30000.00');
+
+    expect(Transaksi::count())->toBe(0);
+});
+
+it('menolak pratinjau pesanan untuk owner dan tamu', function () {
+    $owner = Akun::factory()->owner()->create();
+    $menu = Menu::factory()->create();
+
+    $payload = [
+        'items' => [['idMenu' => $menu->idMenu, 'jumlah' => 1]],
+    ];
+
+    $this->postJson(route('orders.preview'), $payload)->assertUnauthorized();
+    $this->actingAs($owner)->postJson(route('orders.preview'), $payload)->assertForbidden();
+});
+
+it('menolak pratinjau pesanan dengan jumlah tidak valid', function () {
+    $pegawai = Akun::factory()->pegawai()->create();
+    $menu = Menu::factory()->create();
+
+    $this->actingAs($pegawai)
+        ->postJson(route('orders.preview'), [
+            'items' => [['idMenu' => $menu->idMenu, 'jumlah' => 0]],
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('items.0.jumlah');
 });
 
 it('menolak pesanan tanpa nomor meja', function () {

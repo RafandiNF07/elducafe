@@ -3,7 +3,6 @@
 use App\Models\Akun;
 use App\Models\Menu;
 use App\Services\Sistem;
-use RuntimeException;
 
 it('menampilkan halaman menu dengan daftar menu untuk owner', function () {
     $owner = Akun::factory()->owner()->create();
@@ -17,6 +16,8 @@ it('menampilkan halaman menu dengan daftar menu untuk owner', function () {
             ->component('HalamanKelolaMenu')
             ->where('auth.user.role', 'owner')
             ->has('menus', 3)
+            ->where('formDefaults.nama', '')
+            ->where('formDefaults.kategori', Menu::KATEGORI_MAKANAN)
         );
 });
 
