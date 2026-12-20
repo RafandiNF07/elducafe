@@ -28,7 +28,8 @@ COPY --from=assets /app/public/build ./public/build
 COPY docker/Caddyfile /etc/caddy/Caddyfile
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 
-RUN mkdir -p /config /data \
+RUN echo "expose_php=Off" > /usr/local/etc/php/conf.d/99-hardening.ini \
+ && mkdir -p /config /data \
  && php artisan package:discover --ansi \
  && chmod +x /usr/local/bin/entrypoint.sh \
  && chown -R www-data:www-data storage bootstrap/cache /config /data
