@@ -63,9 +63,9 @@ export default function AppShell({ user, active, children }: AppShellProps) {
                             <strong>{user.peran}</strong>
                             <span>Akses penuh</span>
                         </div>
-                        <Link href="/logout" method="post" as="button">
+                        <Link href="/logout" method="post" as="button" aria-label="Keluar">
                             <Icon name="logout" size={16} />
-                            Keluar
+                            <span>Keluar</span>
                         </Link>
                     </div>
                 </aside>

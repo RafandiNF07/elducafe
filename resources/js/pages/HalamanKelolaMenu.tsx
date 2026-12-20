@@ -47,6 +47,7 @@ export default function HalamanKelolaMenu({
     const [menuBeingEdited, setMenuBeingEdited] = useState<MenuItem | null>(editing ?? null);
     const [menuToDelete, setMenuToDelete] = useState<MenuItem | null>(null);
     const [deleting, setDeleting] = useState(false);
+    const [showModalErrors, setShowModalErrors] = useState(Boolean(editing));
     const [categoryFilter, setCategoryFilter] = useState<'Semua' | Category>('Semua');
 
     const filteredMenus = menus.filter(
@@ -68,6 +69,7 @@ export default function HalamanKelolaMenu({
     const openCreate = () => {
         setMenuBeingEdited(null);
         setModal('create');
+        setShowModalErrors(false);
         form.setData(emptyForm);
         form.clearErrors();
     };
@@ -75,6 +77,7 @@ export default function HalamanKelolaMenu({
     const openEdit = (menu: MenuItem) => {
         setMenuBeingEdited(menu);
         setModal('edit');
+        setShowModalErrors(false);
         form.setData({
             nama: menu.nama,
             harga: priceInputValue(menu.harga),
@@ -84,6 +87,9 @@ export default function HalamanKelolaMenu({
     };
 
     const closeModal = () => {
+        setShowModalErrors(false);
+        form.clearErrors();
+
         if (editing) {
             router.get('/menus', {}, { preserveScroll: true });
 
@@ -95,10 +101,13 @@ export default function HalamanKelolaMenu({
     };
 
     const submitCreate = () => {
+        setShowModalErrors(true);
+
         if (modal === 'edit' && menuBeingEdited) {
             form.put(`/menus/${menuBeingEdited.idMenu}`, {
                 preserveState: true,
                 onSuccess: () => {
+                    setShowModalErrors(false);
                     setModal(null);
                     setMenuBeingEdited(null);
                 },
@@ -134,6 +143,15 @@ export default function HalamanKelolaMenu({
     };
 
     const menuError = errors.menu;
+    const modalNamaError = showModalErrors ? form.errors.nama : undefined;
+    const modalKategoriError = showModalErrors ? form.errors.kategori : undefined;
+    const modalHargaError = showModalErrors ? form.errors.harga : undefined;
+    const modalGeneralError = showModalErrors
+        ? (menuError ??
+          (modalNamaError || modalKategoriError || modalHargaError
+              ? 'Lengkapi informasi menu dengan benar sebelum menyimpan.'
+              : undefined))
+        : undefined;
 
     return (
         <>
@@ -238,9 +256,9 @@ export default function HalamanKelolaMenu({
                                         : 'Perbarui informasi menu yang dipilih.'}
                                 </p>
 
-                                {menuError && (
+                                {modalGeneralError && (
                                     <div className="alert error" role="alert">
-                                        {menuError}
+                                        {modalGeneralError}
                                     </div>
                                 )}
 
@@ -252,41 +270,52 @@ export default function HalamanKelolaMenu({
                                     autoFocus
                                     maxLength={100}
                                     autoComplete="off"
-                                    className={errors.nama ? 'invalid' : ''}
+                                    className={modalNamaError ? 'invalid' : ''}
                                     value={form.data.nama}
-                                    onChange={(event) => form.setData('nama', event.target.value)}
+                                    onChange={(event) => {
+                                        form.setData('nama', event.target.value);
+                                        form.clearErrors('nama');
+                                    }}
                                     placeholder="Contoh: Teh Tarik"
                                 />
-                                {errors.nama && <span className="field-error">{errors.nama}</span>}
+                                {modalNamaError && (
+                                    <span className="field-error">{modalNamaError}</span>
+                                )}
 
                                 <label>Kategori</label>
                                 <Segments
                                     value={form.data.kategori}
                                     options={['Makanan', 'Minuman']}
-                                    onChange={(value) => form.setData('kategori', value as Category)}
+                                    onChange={(value) => {
+                                        form.setData('kategori', value as Category);
+                                        form.clearErrors('kategori');
+                                    }}
                                 />
-                                {errors.kategori && (
-                                    <span className="field-error">{errors.kategori}</span>
+                                {modalKategoriError && (
+                                    <span className="field-error">{modalKategoriError}</span>
                                 )}
 
                                 <label htmlFor="menu-price">Harga</label>
-                                <div className={`price-input ${errors.harga ? 'invalid' : ''}`}>
+                                <div className={`price-input ${modalHargaError ? 'invalid' : ''}`}>
                                     <span>Rp</span>
                                     <input
                                         id="menu-price"
                                         name="harga"
                                         inputMode="decimal"
                                         value={form.data.harga}
-                                        onChange={(event) =>
+                                        onChange={(event) => {
                                             form.setData(
                                                 'harga',
                                                 sanitizePriceInput(event.target.value),
-                                            )
-                                        }
+                                            );
+                                            form.clearErrors('harga');
+                                        }}
                                         placeholder="0"
                                     />
                                 </div>
-                                {errors.harga && <span className="field-error">{errors.harga}</span>}
+                                {modalHargaError && (
+                                    <span className="field-error">{modalHargaError}</span>
+                                )}
 
                                 <div className="modal-actions">
                                     <button

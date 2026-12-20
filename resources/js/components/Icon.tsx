@@ -13,8 +13,6 @@ export type IconName =
     | 'receipt'
     | 'check'
     | 'trash'
-    | 'plate'
-    | 'cup'
     | 'calendar'
     | 'chevron';
 
@@ -87,18 +85,6 @@ export default function Icon({ name, size = 20, className = '' }: IconProps) {
             {name === 'check' && <path d="m5 12 4 4L19 6" />}
             {name === 'trash' && (
                 <path d="M4 7h16M9 7V4h6v3m3 0-1 14H7L6 7m4 4v6m4-6v6" />
-            )}
-            {name === 'plate' && (
-                <>
-                    <circle cx="12" cy="12" r="8.5" />
-                    <circle cx="12" cy="12" r="4.5" />
-                </>
-            )}
-            {name === 'cup' && (
-                <>
-                    <path d="M5 8h12v6a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5Z" />
-                    <path d="M17 10h2a2 2 0 0 1 0 4h-2M8 4.5V6M11 4v2M14 4.5V6" />
-                </>
             )}
             {name === 'calendar' && (
                 <>

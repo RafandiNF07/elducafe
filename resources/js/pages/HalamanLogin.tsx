@@ -8,6 +8,7 @@ const usernameFieldMessages = ['Username wajib diisi.', 'Username maksimal 50 ka
 
 export default function HalamanLogin({ errors, flash }: LoginProps) {
     const [showPassword, setShowPassword] = useState(false);
+    const [dismissedErrors, setDismissedErrors] = useState<Record<string, string> | null>(null);
     const form = useForm<LoginForm>({
         username: '',
         password: '',
@@ -15,16 +16,20 @@ export default function HalamanLogin({ errors, flash }: LoginProps) {
 
     const submit = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
+        setDismissedErrors(null);
         form.post('/login');
     };
 
+    const activeErrors = dismissedErrors === errors ? {} : errors;
     const usernameFieldError =
-        errors.username && usernameFieldMessages.includes(errors.username) ? errors.username : null;
-    const passwordFieldError = errors.password ?? null;
+        activeErrors.username && usernameFieldMessages.includes(activeErrors.username)
+            ? activeErrors.username
+            : null;
+    const passwordFieldError = activeErrors.password ?? null;
     const authError =
-        errors.username && !usernameFieldError ? errors.username : null;
+        activeErrors.username && !usernameFieldError ? activeErrors.username : null;
     const generalError =
-        flash.error ??
+        (dismissedErrors === errors ? null : flash.error) ??
         authError ??
         (usernameFieldError || passwordFieldError
             ? 'Lengkapi username dan password terlebih dahulu.'
@@ -67,7 +72,10 @@ export default function HalamanLogin({ errors, flash }: LoginProps) {
                                 autoComplete="username"
                                 placeholder="Masukkan username"
                                 value={form.data.username}
-                                onChange={(event) => form.setData('username', event.target.value)}
+                                onChange={(event) => {
+                                    form.setData('username', event.target.value);
+                                    setDismissedErrors(errors);
+                                }}
                             />
                         </div>
                         {usernameFieldError && (
@@ -84,7 +92,10 @@ export default function HalamanLogin({ errors, flash }: LoginProps) {
                                 autoComplete="current-password"
                                 placeholder="Masukkan password"
                                 value={form.data.password}
-                                onChange={(event) => form.setData('password', event.target.value)}
+                                onChange={(event) => {
+                                    form.setData('password', event.target.value);
+                                    setDismissedErrors(errors);
+                                }}
                             />
                             <button
                                 type="button"

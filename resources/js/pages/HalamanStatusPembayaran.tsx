@@ -102,7 +102,6 @@ export default function HalamanStatusPembayaran({
                             <div className="search-input">
                                 <Icon name="search" size={18} />
                                 <input
-                                    type="search"
                                     value={search}
                                     onChange={(event) => setSearch(event.target.value)}
                                     placeholder="Cari kode transaksi, contoh TRX002"

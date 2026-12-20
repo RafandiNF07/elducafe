@@ -1,5 +1,4 @@
 import '../css/app.css';
-import '../css/eldu.css';
 
 import { createInertiaApp } from '@inertiajs/react';
 import type { ComponentType } from 'react';

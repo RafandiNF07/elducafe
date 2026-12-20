@@ -51,28 +51,34 @@ export default function HalamanUtama({ auth, flash }: SharedProps) {
     const isOwner = auth.user?.peran === 'Owner';
     const menus = isOwner ? ownerMenus : pegawaiMenus;
 
+    const content = auth.user && (
+        <>
+            <PageHeader
+                title="Halaman Utama"
+                subtitle={`Selamat datang, ${auth.user.username}. Pilih fitur sesuai peran Anda.`}
+            />
+
+            <div className="home-grid">
+                {menus.map((menu) => (
+                    <Link key={menu.href} href={menu.href} className="home-card">
+                        <div className="stat-icon">
+                            <Icon name={menu.icon} size={20} />
+                        </div>
+                        <strong>{menu.label}</strong>
+                        <small>{menu.text}</small>
+                    </Link>
+                ))}
+            </div>
+        </>
+    );
+
     return (
         <>
             <Head title="Halaman Utama | ELDU-SAJI" />
 
             {auth.user && (
                 <AppShell user={auth.user} active="beranda">
-                    <PageHeader
-                        title="Halaman Utama"
-                        subtitle={`Selamat datang, ${auth.user.username}. Pilih fitur sesuai peran Anda.`}
-                    />
-
-                    <div className="home-grid">
-                        {menus.map((menu) => (
-                            <Link key={menu.href} href={menu.href} className="home-card">
-                                <div className="stat-icon">
-                                    <Icon name={menu.icon} size={20} />
-                                </div>
-                                <strong>{menu.label}</strong>
-                                <small>{menu.text}</small>
-                            </Link>
-                        ))}
-                    </div>
+                    {isOwner ? content : <div className="staff-home">{content}</div>}
                 </AppShell>
             )}
 

@@ -1,5 +1,6 @@
 import { usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
+import Icon from './Icon';
 
 interface FlashToastProps {
     success?: string | null;
@@ -28,21 +29,7 @@ export default function FlashToast({ success, error }: FlashToastProps) {
 
     return (
         <div className={error ? 'toast error' : 'toast'} role={error ? 'alert' : 'status'}>
-            <span className="toast-icon">
-                <svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.9"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                >
-                    <path d="m5 12 4 4L19 6" />
-                </svg>
-            </span>
+            <span className="toast-icon">{error ? '!' : <Icon name="check" size={14} />}</span>
             {message}
         </div>
     );

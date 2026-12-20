@@ -168,6 +168,11 @@ export default function HalamanPemesanan({
     const serverTableError = errors.noMeja ?? errors.table_number ?? null;
 
     const addItem = (menu: MenuItem) => {
+        if (url.startsWith('/orders/')) {
+            router.get('/orders', {}, { preserveScroll: true, preserveState: true });
+        }
+
+        setTab('new');
         setValidationError(null);
         setCart((current) => {
             const existing = current.find((entry) => entry.menu.idMenu === menu.idMenu);
@@ -289,7 +294,7 @@ export default function HalamanPemesanan({
     const closeSaved = () => {
         setNewTableNumber('');
         setValidationError(null);
-        setTab('saved');
+        setTab('new');
         router.get('/orders', {}, { preserveScroll: true, preserveState: true });
     };
 
@@ -343,7 +348,6 @@ export default function HalamanPemesanan({
                                 <div className="search-input">
                                     <Icon name="search" size={18} />
                                     <input
-                                        type="search"
                                         value={search}
                                         onChange={(event) => setSearch(event.target.value)}
                                         placeholder="Cari menu"
@@ -359,22 +363,20 @@ export default function HalamanPemesanan({
                                 />
                             </div>
 
-                            <div className="menu-grid">
+                            <div className="mt-[18px] grid auto-rows-fr grid-cols-2 gap-4 max-[560px]:gap-2.5 min-[1051px]:grid-cols-3">
                                 {filteredMenus.map((menu) => (
-                                    <article key={menu.idMenu} className="menu-card">
-                                        <div
-                                            className={`menu-illustration ${
-                                                menu.kategori === 'Minuman' ? 'drink' : ''
-                                            }`}
-                                        >
-                                            <Icon
-                                                name={menu.kategori === 'Minuman' ? 'cup' : 'plate'}
-                                                size={48}
-                                            />
-                                        </div>
-                                        <h3>{menu.nama}</h3>
-                                        <p>{formatRupiah(menu.harga)}</p>
+                                    <article
+                                        key={menu.idMenu}
+                                        className="grid min-h-[80px] grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 gap-y-0.5 rounded-2xl border border-(--line) bg-white px-4 py-3 max-[560px]:content-between max-[560px]:gap-x-1.5 max-[560px]:gap-y-1.5 max-[560px]:p-2.5"
+                                    >
+                                        <h3 className="text-sm leading-snug font-bold wrap-anywhere max-[560px]:col-span-2">
+                                            {menu.nama}
+                                        </h3>
+                                        <p className="col-start-1 text-sm font-semibold wrap-anywhere text-(--blue-dark)">
+                                            {formatRupiah(menu.harga)}
+                                        </p>
                                         <button
+                                            className="col-start-2 row-start-1 row-span-2 grid size-11 place-items-center rounded-[11px] bg-(--blue) text-white hover:bg-(--blue-dark) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--blue-dark) max-[560px]:row-start-2 max-[560px]:row-span-1"
                                             type="button"
                                             onClick={() => addItem(menu)}
                                             aria-label={`Tambah ${menu.nama}`}
