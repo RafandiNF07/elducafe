@@ -2,9 +2,9 @@
 
 use App\Models\Akun;
 use App\Models\Transaksi;
-use App\Services\ReportService;
+use App\Services\Sistem;
 use Carbon\Carbon;
-use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 
 it('menghitung total nilai, lunas, dan belum lunas untuk hari ini', function () {
@@ -150,10 +150,13 @@ it('menolak akses rekapitulasi tanpa login', function () {
 it('menampilkan pesan saat data rekapitulasi gagal diambil', function () {
     $owner = Akun::factory()->owner()->create();
 
-    $this->mock(ReportService::class, function ($mock) {
-        $mock->shouldReceive('dailyTransactions')
-            ->once()
-            ->andThrow(new RuntimeException('database tidak tersedia'));
+    $failed = false;
+    DB::beforeExecuting(function (string $query) use (&$failed): void {
+        if (! $failed && str_contains($query, 'from "transaksi"')) {
+            $failed = true;
+
+            throw new RuntimeException('database tidak tersedia');
+        }
     });
 
     $this->actingAs($owner)
@@ -166,19 +169,17 @@ it('menampilkan pesan saat data rekapitulasi gagal diambil', function () {
         );
 });
 
-it('menampilkan pesan saat perhitungan rekapitulasi gagal', function () {
+it('menampilkan pesan saat perhitungan rekapitulasi gagal melalui Sistem::hitungTotalPendapatan (SD-30)', function () {
     $owner = Akun::factory()->owner()->create();
-    $transaksi = Transaksi::factory()->make([
+    Transaksi::factory()->create([
+        'tanggal' => now('Asia/Jakarta'),
         'totalHarga' => 40000,
         'statusPembayaran' => Transaksi::STATUS_LUNAS,
+        'idAkun' => $owner->idAkun,
     ]);
 
-    $this->mock(ReportService::class, function ($mock) use ($transaksi) {
-        $mock->shouldReceive('dailyTransactions')
-            ->once()
-            ->andReturn(new Collection([$transaksi]));
-
-        $mock->shouldReceive('summarize')
+    $this->partialMock(Sistem::class, function ($mock) {
+        $mock->shouldReceive('hitungTotalPendapatan')
             ->once()
             ->andThrow(new RuntimeException('perhitungan gagal'));
     });

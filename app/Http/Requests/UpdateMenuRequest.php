@@ -4,7 +4,6 @@ namespace App\Http\Requests;
 
 use App\Models\Menu;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class UpdateMenuRequest extends FormRequest
 {
@@ -21,15 +20,17 @@ class UpdateMenuRequest extends FormRequest
         return $this->user()?->can('update', $this->menu()) ?? false;
     }
 
+    /**
+     * Validasi kelengkapan & aturan menu dijalankan oleh Sistem::validasiDataMenu() (SD-07, SD-11).
+     *
+     * @return array<string, array<int, string>>
+     */
     public function rules(): array
     {
         return [
-            'nama' => ['required', 'string', 'max:100', Rule::unique('menu', 'nama')->withoutTrashed('deletedAt')->ignore($this->menu()->idMenu, 'idMenu')],
-            'name' => ['nullable', 'string', 'max:100'],
-            'harga' => ['required', 'numeric', 'gt:0', 'max:99999999.99'],
-            'price' => ['nullable', 'numeric', 'gt:0'],
-            'kategori' => ['required', Rule::in([Menu::KATEGORI_MAKANAN, Menu::KATEGORI_MINUMAN])],
-            'category' => ['nullable', Rule::in([Menu::KATEGORI_MAKANAN, Menu::KATEGORI_MINUMAN])],
+            'nama' => ['nullable'],
+            'harga' => ['nullable'],
+            'kategori' => ['nullable'],
         ];
     }
 
@@ -50,25 +51,5 @@ class UpdateMenuRequest extends FormRequest
         $this->merge([
             'nama' => is_string($this->nama) ? trim($this->nama) : $this->nama,
         ]);
-    }
-
-    public function messages(): array
-    {
-        return [
-            'nama.required' => 'Nama menu wajib diisi.',
-            'nama.max' => 'Nama menu maksimal 100 karakter.',
-            'nama.unique' => 'Menu dengan nama tersebut sudah ada.',
-            'name.required' => 'Nama menu wajib diisi.',
-            'harga.required' => 'Harga menu wajib diisi.',
-            'harga.numeric' => 'Harga harus berupa angka.',
-            'harga.gt' => 'Harga menu harus lebih dari nol.',
-            'harga.max' => 'Harga menu melebihi batas maksimum.',
-            'price.required' => 'Harga menu wajib diisi.',
-            'price.numeric' => 'Harga harus berupa angka.',
-            'price.gt' => 'Harga menu harus lebih dari nol.',
-            'kategori.required' => 'Kategori wajib dipilih.',
-            'kategori.in' => 'Kategori hanya boleh \'Makanan\' atau \'Minuman\'.',
-            'category.in' => 'Kategori hanya boleh \'Makanan\' atau \'Minuman\'.',
-        ];
     }
 }

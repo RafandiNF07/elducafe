@@ -1,14 +1,15 @@
 <?php
 
+use App\Exceptions\LoginGangguanException;
 use App\Exceptions\RekapDataException;
 use App\Exceptions\RekapPerhitunganException;
+use App\Exceptions\TransaksiTidakDitemukanException;
 use App\Models\Akun;
 use App\Models\DetailTransaksi;
 use App\Models\Menu;
 use App\Models\Transaksi;
-use App\Services\ReportService;
 use App\Services\Sistem;
-use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 it('login mengidentifikasi peran akun yang berhasil masuk', function () {
@@ -155,10 +156,13 @@ it('daftar transaksi tidak memuat relasi detail dan detail hanya dimuat saat dip
 });
 
 it('melempar RekapDataException saat pengambilan data rekap gagal', function () {
-    $this->mock(ReportService::class, function ($mock) {
-        $mock->shouldReceive('dailyTransactions')
-            ->once()
-            ->andThrow(new RuntimeException('database down'));
+    $failed = false;
+    DB::beforeExecuting(function (string $query) use (&$failed): void {
+        if (! $failed && str_contains($query, 'from "transaksi"')) {
+            $failed = true;
+
+            throw new RuntimeException('database down');
+        }
     });
 
     expect(fn () => app(Sistem::class)->ambilRekapPendapatan(now('Asia/Jakarta')->toDateString()))
@@ -166,52 +170,71 @@ it('melempar RekapDataException saat pengambilan data rekap gagal', function () 
 });
 
 it('melempar RekapPerhitunganException saat perhitungan atau status rekap tidak valid', function () {
-    $transaksiTidakValid = Transaksi::factory()->make([
+    $akun = Akun::factory()->owner()->create();
+    Transaksi::factory()->create([
+        'tanggal' => now('Asia/Jakarta'),
         'totalHarga' => '25000.00',
-        'statusPembayaran' => 'Status Tidak Valid',
+        'statusPembayaran' => Transaksi::STATUS_LUNAS,
+        'idAkun' => $akun->idAkun,
     ]);
 
-    $this->mock(ReportService::class, function ($mock) use ($transaksiTidakValid) {
-        $mock->shouldReceive('dailyTransactions')
+    $this->partialMock(Sistem::class, function ($mock) {
+        $mock->shouldReceive('periksaStatusPembayaran')
             ->once()
-            ->andReturn(new Collection([$transaksiTidakValid]));
+            ->andReturn(false);
     });
 
     expect(fn () => app(Sistem::class)->ambilRekapPendapatan(now('Asia/Jakarta')->toDateString()))
         ->toThrow(RekapPerhitunganException::class);
 });
 
-it('menghitung total pendapatan menggunakan rumus tunggal bersama ReportService', function () {
-    $transaksiA = Transaksi::factory()->make(['totalHarga' => '15000.50']);
-    $transaksiB = Transaksi::factory()->make(['totalHarga' => '24999.50']);
+it('menghitung total pendapatan menggunakan Sistem::hitungTotalPendapatan', function () {
+    $transaksiA = Transaksi::factory()->make(['totalHarga' => '15000.50', 'statusPembayaran' => Transaksi::STATUS_LUNAS]);
+    $transaksiB = Transaksi::factory()->make(['totalHarga' => '24999.50', 'statusPembayaran' => Transaksi::STATUS_BELUM_LUNAS]);
 
     expect(app(Sistem::class)->hitungTotalPendapatan([$transaksiA, $transaksiB]))
         ->toBe('40000.00');
 });
 
-it('rekap pendapatan memanggil ReportService::summarize hanya satu kali', function () {
-    $transaksi = Transaksi::factory()->make([
+it('rekap pendapatan memanggil periksaStatusPembayaran dan hitungTotalPendapatan tepat satu kali (SD-27)', function () {
+    $akun = Akun::factory()->owner()->create();
+    Transaksi::factory()->create([
+        'tanggal' => now('Asia/Jakarta'),
         'totalHarga' => '40000.00',
         'statusPembayaran' => Transaksi::STATUS_LUNAS,
+        'idAkun' => $akun->idAkun,
     ]);
 
-    $this->mock(ReportService::class, function ($mock) use ($transaksi) {
-        $mock->shouldReceive('dailyTransactions')
-            ->once()
-            ->andReturn(new Collection([$transaksi]));
-
-        $mock->shouldReceive('summarize')
-            ->once()
-            ->andReturn([
-                'total_amount' => '40000.00',
-                'paid_amount' => '40000.00',
-                'unpaid_amount' => '0.00',
-                'transaction_count' => 1,
-            ]);
+    $this->partialMock(Sistem::class, function ($mock) {
+        $mock->shouldReceive('periksaStatusPembayaran')->once()->passthru();
+        $mock->shouldReceive('hitungTotalPendapatan')->once()->passthru();
     });
 
     $rekap = app(Sistem::class)->ambilRekapPendapatan(now('Asia/Jakarta')->toDateString());
 
     expect($rekap['total_amount'])->toBe('40000.00')
-        ->and($rekap['paid_amount'])->toBe('40000.00');
+        ->and($rekap['paid_amount'])->toBe('40000.00')
+        ->and($rekap['unpaid_amount'])->toBe('0.00');
+});
+
+it('melempar LoginGangguanException saat pencarian akun gagal di Sistem::login (SD-05)', function () {
+    $failed = false;
+    DB::beforeExecuting(function (string $query) use (&$failed): void {
+        if (! $failed && str_contains($query, 'from "akun"')) {
+            $failed = true;
+
+            throw new RuntimeException('database down');
+        }
+    });
+
+    expect(fn () => app(Sistem::class)->login('owner', 'rahasia'))
+        ->toThrow(LoginGangguanException::class);
+});
+
+it('mencari transaksi dan melempar TransaksiTidakDitemukanException bila tidak terdaftar (SD-22)', function () {
+    $transaksi = Transaksi::factory()->create(['idTransaksi' => 'TRX012']);
+    $sistem = app(Sistem::class);
+
+    expect($sistem->cariTransaksi('trx012')->idTransaksi)->toBe($transaksi->idTransaksi);
+    expect(fn () => $sistem->cariTransaksi('TRX999'))->toThrow(TransaksiTidakDitemukanException::class);
 });

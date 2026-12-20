@@ -83,7 +83,7 @@ Route::middleware('auth')->group(function () {
         ->middleware('role:Pegawai')
         ->name('payments.index');
 
-    Route::get('/payments/{transaksi}', [PaymentController::class, 'show'])
+    Route::get('/payments/{idTransaksi}', [PaymentController::class, 'show'])
         ->middleware('role:Pegawai')
         ->name('payments.show');
 

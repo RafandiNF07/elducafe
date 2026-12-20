@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class Transaksi extends Model
 {
@@ -230,7 +231,15 @@ class Transaksi extends Model
      */
     public static function cariTransaksi(string $idTransaksi): ?self
     {
-        return self::query()->find($idTransaksi);
+        $normalized = trim($idTransaksi);
+
+        if ($normalized === '') {
+            return null;
+        }
+
+        return self::query()
+            ->whereRaw('LOWER("idTransaksi") = ?', [Str::lower($normalized)])
+            ->first();
     }
 
     /**

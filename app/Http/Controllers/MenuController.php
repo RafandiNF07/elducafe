@@ -53,9 +53,12 @@ class MenuController extends Controller
     public function store(StoreMenuRequest $request): RedirectResponse
     {
         $data = $request->validated();
+        $nama = is_scalar($data['nama'] ?? null) ? (string) $data['nama'] : '';
+        $harga = is_scalar($data['harga'] ?? null) ? (string) $data['harga'] : '';
+        $kategori = is_scalar($data['kategori'] ?? null) ? (string) $data['kategori'] : '';
 
         try {
-            $this->sistem->tambahMenu($data['nama'], $data['harga'], $data['kategori']);
+            $this->sistem->tambahMenu($nama, $harga, $kategori);
         } catch (ValidationException $exception) {
             throw $exception;
         } catch (Throwable $exception) {
@@ -78,9 +81,12 @@ class MenuController extends Controller
     public function update(UpdateMenuRequest $request, Menu $menu): RedirectResponse
     {
         $data = $request->validated();
+        $nama = is_scalar($data['nama'] ?? null) ? (string) $data['nama'] : '';
+        $harga = is_scalar($data['harga'] ?? null) ? (string) $data['harga'] : '';
+        $kategori = is_scalar($data['kategori'] ?? null) ? (string) $data['kategori'] : '';
 
         try {
-            $this->sistem->ubahMenu($menu->idMenu, $data['nama'], $data['harga'], $data['kategori']);
+            $this->sistem->ubahMenu($menu->idMenu, $nama, $harga, $kategori);
         } catch (ValidationException $exception) {
             throw $exception;
         } catch (Throwable $exception) {

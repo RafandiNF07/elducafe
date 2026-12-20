@@ -1,5 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import AppShell from '../components/AppShell';
 import EmptyState from '../components/EmptyState';
 import FlashToast from '../components/FlashToast';
@@ -18,10 +18,12 @@ export default function HalamanStatusPembayaran({
     errors,
     transactions,
     selected,
+    search: initialSearch = '',
+    searchError = null,
     loadError,
 }: PaymentsPageProps) {
     const [submitting, setSubmitting] = useState(false);
-    const [search, setSearch] = useState('');
+    const [search, setSearch] = useState(initialSearch);
     const [filter, setFilter] = useState<PaymentFilter>('Semua');
     const activeSelected = selected;
     const selectedId = activeSelected?.idTransaksi ?? null;
@@ -50,8 +52,50 @@ export default function HalamanStatusPembayaran({
         return matchesFilter && matchesSearch;
     });
 
+    const trimmedSearch = search.trim();
+    const activeSearchError =
+        searchError !== null && trimmedSearch === initialSearch.trim() ? searchError : null;
+    const shouldLookupMissing =
+        trimmedSearch !== '' &&
+        trimmedSearch !== initialSearch.trim() &&
+        filteredTransactions.length === 0;
+
+    useEffect(() => {
+        if (!shouldLookupMissing) {
+            return;
+        }
+
+        const timer = window.setTimeout(() => {
+            router.get(
+                '/payments',
+                { search: trimmedSearch },
+                { preserveScroll: true, preserveState: true, replace: true },
+            );
+        }, 300);
+
+        return () => {
+            window.clearTimeout(timer);
+        };
+    }, [shouldLookupMissing, trimmedSearch]);
+
     const canMarkPaid = activeSelected?.statusPembayaran === 'Belum Lunas';
     const statusError = errors.statusPembayaran ?? errors.payment_status;
+
+    const submitSearch = (event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+
+        router.get(
+            '/payments',
+            trimmedSearch !== '' ? { search: trimmedSearch } : {},
+            { preserveScroll: true, preserveState: true, replace: true },
+        );
+    };
+
+    const resetSearch = () => {
+        setSearch('');
+        setFilter('Semua');
+        router.get('/payments', {}, { preserveScroll: true, preserveState: true, replace: true });
+    };
 
     const openDetail = (transaction: TransactionSummary) => {
         router.get(
@@ -99,7 +143,7 @@ export default function HalamanStatusPembayaran({
 
                     <div className="payment-layout">
                         <section className="payment-list">
-                            <div className="search-input">
+                            <form className="search-input" onSubmit={submitSearch}>
                                 <Icon name="search" size={18} />
                                 <input
                                     value={search}
@@ -107,7 +151,13 @@ export default function HalamanStatusPembayaran({
                                     placeholder="Cari kode transaksi, contoh TRX002"
                                     aria-label="Cari transaksi"
                                 />
-                            </div>
+                                <button
+                                    type="submit"
+                                    className="shrink-0 rounded-lg bg-(--blue-tint) px-2.5 py-1 text-xs font-semibold text-(--blue-dark) hover:bg-(--blue) hover:text-white"
+                                >
+                                    Cari
+                                </button>
+                            </form>
 
                             <Segments
                                 value={filter}
@@ -147,17 +197,30 @@ export default function HalamanStatusPembayaran({
                             </div>
 
                             {filteredTransactions.length === 0 &&
-                                (transactions.length === 0 ? (
+                                (transactions.length === 0 && !activeSearchError ? (
                                     <EmptyState
                                         title="Belum ada transaksi"
                                         text="Transaksi yang tersimpan akan tampil di sini."
                                     />
                                 ) : (
-                                    <EmptyState
-                                        error
-                                        title="Transaksi tidak ditemukan"
-                                        text="Periksa kembali kode transaksi atau filter yang dipilih."
-                                    />
+                                    <div className="flex flex-col items-center gap-3">
+                                        <EmptyState
+                                            error
+                                            title={
+                                                activeSearchError ?? 'Transaksi tidak ditemukan.'
+                                            }
+                                            text="Periksa kembali kode transaksi atau pilih transaksi yang tersedia di daftar."
+                                        />
+                                        {(search.trim() !== '' || activeSearchError) && (
+                                            <button
+                                                type="button"
+                                                className="secondary"
+                                                onClick={resetSearch}
+                                            >
+                                                Kembali ke daftar transaksi
+                                            </button>
+                                        )}
+                                    </div>
                                 ))}
                         </section>
 
@@ -233,10 +296,27 @@ export default function HalamanStatusPembayaran({
                             </section>
                         ) : (
                             <section className="card payment-detail">
-                                <EmptyState
-                                    title="Pilih transaksi"
-                                    text="Pilih transaksi untuk melihat detail dan mengubah status pembayaran."
-                                />
+                                {activeSearchError ? (
+                                    <div className="flex flex-col items-center gap-3">
+                                        <EmptyState
+                                            error
+                                            title={activeSearchError}
+                                            text="Kembali ke daftar transaksi lalu pilih transaksi yang tersedia."
+                                        />
+                                        <button
+                                            type="button"
+                                            className="secondary"
+                                            onClick={resetSearch}
+                                        >
+                                            Kembali ke daftar transaksi
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <EmptyState
+                                        title="Pilih transaksi"
+                                        text="Pilih transaksi untuk melihat detail dan mengubah status pembayaran."
+                                    />
+                                )}
                             </section>
                         )}
                     </div>

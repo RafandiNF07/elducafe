@@ -2,57 +2,96 @@
 
 namespace App\Services;
 
+use App\Exceptions\LoginGangguanException;
+use App\Exceptions\LoginRateLimitException;
 use App\Exceptions\RekapDataException;
 use App\Exceptions\RekapPerhitunganException;
+use App\Exceptions\TransaksiTidakDitemukanException;
 use App\Models\Akun;
 use App\Models\Menu;
 use App\Models\Transaksi;
 use App\Support\Money;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 use Throwable;
 use UnexpectedValueException;
 
 /**
- * Klasse control Sistem pada class diagram.
+ * Kelas control Sistem pada class diagram dan sequence diagram ELDU-SAJI.
  *
- * Mengorkestrasi seluruh operasi antarmuka (boundary) terhadap entity:
- * login, kelola menu, pemesanan, status pembayaran, riwayat, dan rekap.
- * Method di permukaan publik memakai nama diagram; implementasinya
- * mendelegasikan ke Akun/Menu/Transaksi/OrderService/PaymentService/ReportService
- * yang sudah ada agar logika tidak terduplikasi.
+ * Mengorkestrasi langsung seluruh operasi antarmuka (boundary) terhadap entity
+ * Akun, Menu, Transaksi, dan DetailTransaksi sesuai SD-01 sampai SD-30.
  */
 class Sistem
 {
-    public function __construct(
-        private readonly OrderService $orderService,
-        private readonly PaymentService $paymentService,
-        private readonly ReportService $reportService,
-    ) {}
+    /**
+     * @var array<string, string>
+     */
+    private array $loginValidationErrors = [];
+
+    /**
+     * @var array<string, array<int, string>>
+     */
+    private array $menuValidationErrors = [];
+
+    /**
+     * @var array<string, array<int, string>>
+     */
+    private array $orderValidationErrors = [];
 
     /**
      * login(username, password)
      */
-    public function login(string $username, string $password): ?Akun
+    public function login(string $username, string $password, ?string $rateLimitKey = null): ?Akun
     {
         if (! $this->periksaKelengkapanData($username, $password)) {
             return null;
         }
 
-        $akun = Akun::periksaKecocokanAkun($username, $password);
+        try {
+            if ($rateLimitKey !== null && RateLimiter::tooManyAttempts($rateLimitKey, 5)) {
+                throw new LoginRateLimitException(
+                    'Terlalu banyak percobaan. Coba lagi dalam 1 menit.',
+                    RateLimiter::availableIn($rateLimitKey),
+                );
+            }
 
-        if ($akun === null) {
-            return null;
+            $akun = Akun::periksaKecocokanAkun($username, $password);
+
+            if ($akun === null) {
+                if ($rateLimitKey !== null) {
+                    RateLimiter::hit($rateLimitKey, 60);
+                }
+
+                return null;
+            }
+
+            $this->identifikasiPeran($akun);
+
+            Auth::login($akun);
+            session()->regenerate();
+
+            if ($rateLimitKey !== null) {
+                RateLimiter::clear($rateLimitKey);
+            }
+
+            return $akun;
+        } catch (LoginRateLimitException $exception) {
+            throw $exception;
+        } catch (Throwable $exception) {
+            throw new LoginGangguanException(
+                'Proses login tidak dapat dilakukan untuk sementara waktu…',
+                previous: $exception,
+            );
         }
-
-        $this->identifikasiPeran($akun);
-
-        Auth::login($akun);
-        session()->regenerate();
-
-        return $akun;
     }
 
     /**
@@ -68,7 +107,27 @@ class Sistem
      */
     public function periksaKelengkapanData(string $username, string $password): bool
     {
-        return trim($username) !== '' && $password !== '';
+        $this->loginValidationErrors = [];
+
+        if (trim($username) === '') {
+            $this->loginValidationErrors['username'] = 'Username wajib diisi.';
+        }
+
+        if ($password === '') {
+            $this->loginValidationErrors['password'] = 'Password wajib diisi.';
+        }
+
+        return $this->loginValidationErrors === [];
+    }
+
+    /**
+     * Pesan validasi kelengkapan login terakhir dari periksaKelengkapanData().
+     *
+     * @return array<string, string>
+     */
+    public function loginValidationErrors(): array
+    {
+        return $this->loginValidationErrors;
     }
 
     /**
@@ -111,9 +170,7 @@ class Sistem
     public function tambahMenu(string $nama, string $harga, string $kategori): bool
     {
         if (! $this->validasiDataMenu($nama, $harga, $kategori)) {
-            throw ValidationException::withMessages([
-                'nama' => 'Data menu belum lengkap atau tidak valid.',
-            ]);
+            throw ValidationException::withMessages($this->menuValidationErrors);
         }
 
         return Menu::simpanMenu($nama, $harga, $kategori);
@@ -124,10 +181,8 @@ class Sistem
      */
     public function ubahMenu(int $idMenu, string $nama, string $harga, string $kategori): bool
     {
-        if (! $this->validasiDataMenu($nama, $harga, $kategori)) {
-            throw ValidationException::withMessages([
-                'nama' => 'Data menu belum lengkap atau tidak valid.',
-            ]);
+        if (! $this->validasiDataMenu($nama, $harga, $kategori, $idMenu)) {
+            throw ValidationException::withMessages($this->menuValidationErrors);
         }
 
         return Menu::perbaruiMenu($idMenu, $nama, $harga, $kategori);
@@ -144,41 +199,76 @@ class Sistem
     /**
      * validasiDataMenu(nama, harga, kategori)
      */
-    public function validasiDataMenu(string $nama, string $harga, string $kategori): bool
-    {
-        if (trim($nama) === '' || Money::toCents($harga) <= 0) {
+    public function validasiDataMenu(
+        string $nama,
+        string $harga,
+        string $kategori,
+        ?int $ignoreIdMenu = null,
+    ): bool {
+        $uniqueNama = Rule::unique('menu', 'nama')->withoutTrashed('deletedAt');
+
+        if ($ignoreIdMenu !== null) {
+            $uniqueNama->ignore($ignoreIdMenu, 'idMenu');
+        }
+
+        $validator = Validator::make(
+            [
+                'nama' => trim($nama),
+                'harga' => trim($harga),
+                'kategori' => trim($kategori),
+            ],
+            [
+                'nama' => ['required', 'string', 'max:100', $uniqueNama],
+                'harga' => ['required', 'numeric', 'gt:0', 'max:99999999.99'],
+                'kategori' => ['required', Rule::in([Menu::KATEGORI_MAKANAN, Menu::KATEGORI_MINUMAN])],
+            ],
+            [
+                'nama.required' => 'Nama menu wajib diisi.',
+                'nama.max' => 'Nama menu maksimal 100 karakter.',
+                'nama.unique' => 'Menu dengan nama tersebut sudah ada.',
+                'harga.required' => 'Harga menu wajib diisi.',
+                'harga.numeric' => 'Harga harus berupa angka.',
+                'harga.gt' => 'Harga menu harus lebih dari nol.',
+                'harga.max' => 'Harga menu melebihi batas maksimum.',
+                'kategori.required' => 'Kategori wajib dipilih.',
+                'kategori.in' => "Kategori hanya boleh 'Makanan' atau 'Minuman'.",
+            ],
+        );
+
+        if ($validator->fails()) {
+            $this->menuValidationErrors = $validator->errors()->toArray();
+
             return false;
         }
 
-        return in_array($kategori, [Menu::KATEGORI_MAKANAN, Menu::KATEGORI_MINUMAN], true);
+        $this->menuValidationErrors = [];
+
+        return true;
     }
 
     /**
      * kirimPesanan(itemPesanan, noMeja)
      *
-     * @param  array<int, array{idMenu: int, menu_id?: int, jumlah: int, quantity?: int}>  $itemPesanan
-     */
-    /**
+     * @param  array<int, mixed>  $itemPesanan
      * @return array{items: array<int, array{menu_id: int, quantity: int}>, rincian: array<int, array<string, mixed>>, totalHarga: string}
      */
     public function kirimPesanan(array $itemPesanan, int $noMeja): array
     {
         if (! $this->validasiPesanan($itemPesanan)) {
-            throw ValidationException::withMessages([
-                'items' => 'Jumlah pesanan harus lebih dari nol.',
-            ]);
+            throw ValidationException::withMessages($this->orderValidationErrors);
         }
 
-        $items = collect($itemPesanan)->map(fn (array $item): array => [
-            'menu_id' => (int) ($item['idMenu'] ?? $item['menu_id']),
-            'quantity' => (int) ($item['jumlah'] ?? $item['quantity']),
-        ])->all();
+        $items = collect($this->normalizeOrderItems($itemPesanan))
+            ->map(fn (array $item): array => [
+                'menu_id' => (int) $item['idMenu'],
+                'quantity' => (int) $item['jumlah'],
+            ])
+            ->all();
 
         $menuIds = collect($items)->pluck('menu_id')->unique()->values()->all();
         $menus = Menu::query()->whereIn('idMenu', $menuIds)->get()->keyBy('idMenu');
 
         $rincian = [];
-        $totalCents = 0;
 
         foreach ($items as $item) {
             $menu = $menus->get($item['menu_id']);
@@ -192,7 +282,6 @@ class Sistem
             $hargaSatuan = (string) $menu->harga;
             $jumlah = (int) $item['quantity'];
             $subtotal = Money::mul($hargaSatuan, $jumlah);
-            $totalCents += Money::toCents($subtotal);
 
             $rincian[] = [
                 'idMenu' => $menu->idMenu,
@@ -205,10 +294,12 @@ class Sistem
             ];
         }
 
+        $totalHarga = $this->hitungTotalHarga($rincian);
+
         return [
             'items' => $items,
             'rincian' => $rincian,
-            'totalHarga' => Money::fromCents($totalCents),
+            'totalHarga' => $totalHarga,
         ];
     }
 
@@ -219,47 +310,78 @@ class Sistem
      */
     public function validasiPesanan(array $itemPesanan): bool
     {
-        if ($itemPesanan === []) {
+        $normalized = $this->normalizeOrderItems($itemPesanan);
+
+        $validator = Validator::make(
+            ['items' => $normalized],
+            [
+                'items' => ['required', 'array', 'min:1'],
+                'items.*' => ['array'],
+                'items.*.idMenu' => ['required', 'integer', Rule::exists('menu', 'idMenu')->withoutTrashed('deletedAt')],
+                'items.*.jumlah' => ['required', 'integer', 'min:1'],
+            ],
+            [
+                'items.required' => 'Pesanan harus memiliki minimal satu item.',
+                'items.array' => 'Format pesanan tidak valid.',
+                'items.min' => 'Pesanan harus memiliki minimal satu item.',
+                'items.*.array' => 'Format item pesanan tidak valid.',
+                'items.*.idMenu.required' => 'Menu wajib dipilih.',
+                'items.*.idMenu.integer' => 'Menu tidak valid.',
+                'items.*.idMenu.exists' => 'Menu tidak ditemukan.',
+                'items.*.jumlah.required' => 'Jumlah wajib diisi.',
+                'items.*.jumlah.integer' => 'Jumlah harus berupa bilangan bulat.',
+                'items.*.jumlah.min' => 'Jumlah harus lebih dari nol.',
+            ],
+        );
+
+        if ($validator->fails()) {
+            $this->orderValidationErrors = $validator->errors()->toArray();
+
             return false;
         }
 
-        return collect($itemPesanan)->every(function (mixed $item): bool {
-            if (! is_array($item)) {
-                return false;
-            }
+        $this->orderValidationErrors = [];
 
-            $jumlah = (int) ($item['jumlah'] ?? $item['quantity'] ?? 0);
-            $idMenu = (int) ($item['idMenu'] ?? $item['menu_id'] ?? 0);
-
-            return $jumlah > 0 && $idMenu > 0;
-        });
+        return true;
     }
 
     /**
      * hitungTotalHarga(itemPesanan): decimal sebagai string dua digit.
      *
-     * @param  array<int, array{idMenu: int, menu_id?: int, jumlah: int, quantity?: int}>  $itemPesanan
+     * @param  array<int, array{idMenu?: int, menu_id?: int, jumlah?: int, quantity?: int, hargaSatuan?: string}>  $itemPesanan
      */
     public function hitungTotalHarga(array $itemPesanan): string
     {
-        $menuIds = collect($itemPesanan)
-            ->map(fn (array $item): int => (int) ($item['idMenu'] ?? $item['menu_id']))
+        $missingPriceIds = collect($itemPesanan)
+            ->filter(fn (array $item): bool => ! isset($item['hargaSatuan']))
+            ->map(fn (array $item): int => (int) ($item['idMenu'] ?? $item['menu_id'] ?? 0))
+            ->filter(fn (int $id): bool => $id > 0)
+            ->unique()
+            ->values()
             ->all();
 
-        $menus = Menu::query()->whereIn('idMenu', $menuIds)->get()->keyBy('idMenu');
+        $menus = $missingPriceIds === []
+            ? new Collection
+            : Menu::query()->whereIn('idMenu', $missingPriceIds)->get()->keyBy('idMenu');
 
         $totalCents = 0;
 
         foreach ($itemPesanan as $item) {
-            $idMenu = (int) ($item['idMenu'] ?? $item['menu_id']);
-            $menu = $menus->get($idMenu);
+            $hargaSatuan = $item['hargaSatuan'] ?? null;
 
-            if ($menu === null) {
-                continue;
+            if ($hargaSatuan === null) {
+                $idMenu = (int) ($item['idMenu'] ?? $item['menu_id'] ?? 0);
+                $menu = $menus->get($idMenu);
+
+                if ($menu === null) {
+                    continue;
+                }
+
+                $hargaSatuan = (string) $menu->harga;
             }
 
             $jumlah = (int) ($item['jumlah'] ?? $item['quantity'] ?? 0);
-            $totalCents += Money::toCents(Money::mul((string) $menu->harga, $jumlah));
+            $totalCents += Money::toCents(Money::mul((string) $hargaSatuan, $jumlah));
         }
 
         return Money::fromCents($totalCents);
@@ -268,17 +390,35 @@ class Sistem
     /**
      * simpanPesanan(itemPesanan, noMeja)
      *
-     * @param  array<int, array{idMenu: int, menu_id?: int, jumlah: int, quantity?: int}>  $itemPesanan
+     * @param  array<int, mixed>  $itemPesanan
      */
     public function simpanPesanan(array $itemPesanan, int $noMeja): Transaksi
     {
         $pesanan = $this->kirimPesanan($itemPesanan, $noMeja);
 
-        return $this->orderService->createOrder(
-            tableNumber: $noMeja,
-            items: $pesanan['items'],
-            createdBy: (int) Auth::id(),
+        $details = collect($pesanan['rincian'])
+            ->map(fn (array $item): array => [
+                'idMenu' => (int) $item['idMenu'],
+                'hargaSatuan' => (string) $item['hargaSatuan'],
+                'jumlah' => (int) $item['jumlah'],
+                'subtotal' => (string) $item['subtotal'],
+            ])
+            ->all();
+
+        $transaksi = null;
+        $tersimpan = Transaksi::simpanTransaksi(
+            (int) Auth::id(),
+            $details,
+            $noMeja,
+            $pesanan['totalHarga'],
+            $transaksi,
         );
+
+        if (! $tersimpan || $transaksi === null) {
+            throw new RuntimeException('Transaksi gagal disimpan.');
+        }
+
+        return $transaksi->load('detailTransaksi');
     }
 
     /**
@@ -288,9 +428,7 @@ class Sistem
     {
         $transaksi = $this->cariTransaksi($idTransaksi);
 
-        return $this->orderService
-            ->updateTableNumber($transaksi, $noMejaBaru)
-            ->exists;
+        return Transaksi::perbaruiNomorMeja($transaksi->idTransaksi, $noMejaBaru);
     }
 
     /**
@@ -316,7 +454,13 @@ class Sistem
      */
     public function cariTransaksi(string $idTransaksi): Transaksi
     {
-        return Transaksi::cariTransaksi($idTransaksi) ?? throw new \RuntimeException('Transaksi tidak ditemukan.');
+        $transaksi = Transaksi::cariTransaksi($idTransaksi);
+
+        if ($transaksi === null) {
+            throw new TransaksiTidakDitemukanException('Transaksi tidak ditemukan.');
+        }
+
+        return $transaksi;
     }
 
     /**
@@ -324,14 +468,35 @@ class Sistem
      */
     public function ubahStatusPembayaran(string $idTransaksi, string $statusBaru): bool
     {
-        $transaksi = $this->cariTransaksi($idTransaksi);
+        if ($statusBaru !== Transaksi::STATUS_LUNAS) {
+            throw ValidationException::withMessages([
+                'statusPembayaran' => 'Status pembayaran hanya dapat diubah menjadi Lunas.',
+            ]);
+        }
 
-        $this->paymentService->updateStatus(
-            transaksi: $transaksi,
-            status: $statusBaru,
-        );
+        return DB::transaction(function () use ($idTransaksi, $statusBaru): bool {
+            $transaksi = Transaksi::query()
+                ->lockForUpdate()
+                ->find($idTransaksi);
 
-        return true;
+            if ($transaksi === null) {
+                throw new ModelNotFoundException('Transaksi tidak ditemukan.');
+            }
+
+            if ($transaksi->statusPembayaran === $statusBaru) {
+                throw ValidationException::withMessages([
+                    'statusPembayaran' => "Status pembayaran sudah {$statusBaru}.",
+                ]);
+            }
+
+            if ($transaksi->statusPembayaran !== Transaksi::STATUS_BELUM_LUNAS) {
+                throw ValidationException::withMessages([
+                    'statusPembayaran' => 'Status pembayaran hanya dapat diubah dari Belum Lunas menjadi Lunas.',
+                ]);
+            }
+
+            return Transaksi::perbaruiStatusPembayaran($transaksi->idTransaksi, $statusBaru);
+        });
     }
 
     /**
@@ -346,7 +511,7 @@ class Sistem
             : $tanggal;
 
         try {
-            $daftarTransaksi = $this->reportService->dailyTransactions($date);
+            $daftarTransaksi = Transaksi::ambilTransaksiByTanggal($date);
         } catch (Throwable $exception) {
             throw new RekapDataException(
                 'Rekapitulasi pendapatan gagal diambil. Silakan coba lagi.',
@@ -372,7 +537,12 @@ class Sistem
                 throw new UnexpectedValueException('Status pembayaran transaksi tidak valid.');
             }
 
-            $ringkasan = $this->reportService->summarize($daftarTransaksi);
+            $ringkasan = null;
+            $this->hitungTotalPendapatan($daftarTransaksi, $ringkasan);
+
+            if ($ringkasan === null) {
+                throw new RuntimeException('Ringkasan rekapitulasi gagal dihitung.');
+            }
 
             return [
                 'date' => $date,
@@ -408,15 +578,40 @@ class Sistem
     /**
      * hitungTotalPendapatan(daftarTransaksi): decimal sebagai string dua digit.
      *
-     * @param  Collection<int, Transaksi>|array<int, Transaksi>  $daftarTransaksi
+     * @param  Collection<int, Transaksi>|iterable<int, Transaksi>  $daftarTransaksi
+     * @param  array{total_amount: string, paid_amount: string, unpaid_amount: string, transaction_count: int}|null  $ringkasan
      */
-    public function hitungTotalPendapatan(mixed $daftarTransaksi): string
+    public function hitungTotalPendapatan(mixed $daftarTransaksi, ?array &$ringkasan = null): string
     {
         $transaksis = $daftarTransaksi instanceof Collection
             ? $daftarTransaksi
             : new Collection(is_iterable($daftarTransaksi) ? iterator_to_array($daftarTransaksi) : []);
 
-        return $this->reportService->summarize($transaksis)['total_amount'];
+        $totalCents = 0;
+        $paidCents = 0;
+        $unpaidCents = 0;
+
+        foreach ($transaksis as $transaksi) {
+            $cents = Money::toCents((string) $transaksi->totalHarga);
+            $totalCents += $cents;
+
+            if ($transaksi->statusPembayaran === Transaksi::STATUS_LUNAS) {
+                $paidCents += $cents;
+            } elseif ($transaksi->statusPembayaran === Transaksi::STATUS_BELUM_LUNAS) {
+                $unpaidCents += $cents;
+            }
+        }
+
+        $totalAmount = Money::fromCents($totalCents);
+
+        $ringkasan = [
+            'total_amount' => $totalAmount,
+            'paid_amount' => Money::fromCents($paidCents),
+            'unpaid_amount' => Money::fromCents($unpaidCents),
+            'transaction_count' => $transaksis->count(),
+        ];
+
+        return $totalAmount;
     }
 
     /**
@@ -425,5 +620,32 @@ class Sistem
     public function tetapkanNilaiNol(): string
     {
         return '0.00';
+    }
+
+    /**
+     * Normalisasi kunci item pesanan dari alias lama (menu_id/quantity) ke idMenu/jumlah.
+     *
+     * @param  array<int, mixed>  $itemPesanan
+     * @return array<int, mixed>
+     */
+    private function normalizeOrderItems(array $itemPesanan): array
+    {
+        return collect($itemPesanan)->map(function (mixed $item): mixed {
+            if (! is_array($item)) {
+                return $item;
+            }
+
+            $mapped = $item;
+
+            if (! array_key_exists('idMenu', $mapped) && array_key_exists('menu_id', $mapped)) {
+                $mapped['idMenu'] = $mapped['menu_id'];
+            }
+
+            if (! array_key_exists('jumlah', $mapped) && array_key_exists('quantity', $mapped)) {
+                $mapped['jumlah'] = $mapped['quantity'];
+            }
+
+            return $mapped;
+        })->all();
     }
 }

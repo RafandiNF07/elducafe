@@ -4,7 +4,8 @@ use App\Models\Akun;
 use App\Models\DetailTransaksi;
 use App\Models\Menu;
 use App\Models\Transaksi;
-use App\Services\PaymentService;
+use App\Services\Sistem;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 
 it('menampilkan daftar transaksi dan status pembayaran untuk pegawai tanpa memuat detail di awal', function () {
@@ -67,12 +68,67 @@ it('menampilkan detail transaksi pembayaran saat dipilih oleh pegawai', function
         );
 });
 
-it('menampilkan 404 saat detail transaksi pembayaran tidak ditemukan', function () {
+it('menampilkan pesan transaksi tidak ditemukan melalui Sistem::cariTransaksi saat membuka ID tidak terdaftar (SD-22)', function () {
     $pegawai = Akun::factory()->pegawai()->create();
+    Transaksi::factory()->create([
+        'idTransaksi' => 'TRX001',
+        'idAkun' => $pegawai->idAkun,
+    ]);
+
+    $this->partialMock(Sistem::class, function ($mock) {
+        $mock->shouldReceive('cariTransaksi')->with('TRX99999')->once()->passthru();
+    });
 
     $this->actingAs($pegawai)
         ->get(route('payments.show', 'TRX99999'))
-        ->assertNotFound();
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('HalamanStatusPembayaran')
+            ->has('transactions', 1)
+            ->where('transactions.0.idTransaksi', 'TRX001')
+            ->where('selected', null)
+            ->where('search', 'TRX99999')
+            ->where('searchError', 'Transaksi tidak ditemukan.')
+        );
+});
+
+it('mencari transaksi melalui Sistem::cariTransaksi saat query pencarian dikirim (SD-22)', function () {
+    $pegawai = Akun::factory()->pegawai()->create();
+    $menu = Menu::factory()->create(['nama' => 'Kopi Susu', 'harga' => 15000]);
+    $transaksi = Transaksi::factory()->create([
+        'idTransaksi' => 'TRX005',
+        'idAkun' => $pegawai->idAkun,
+        'totalHarga' => 15000,
+    ]);
+    DetailTransaksi::factory()->forMenu($menu, 1)->create([
+        'idTransaksi' => $transaksi->idTransaksi,
+    ]);
+
+    $this->partialMock(Sistem::class, function ($mock) {
+        $mock->shouldReceive('cariTransaksi')->with('TRX999')->once()->passthru();
+        $mock->shouldReceive('cariTransaksi')->with('trx005')->once()->passthru();
+        $mock->shouldReceive('ambilDetailTransaksi')->with('TRX005')->once()->passthru();
+    });
+
+    $this->actingAs($pegawai)
+        ->get(route('payments.index', ['search' => 'TRX999']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('HalamanStatusPembayaran')
+            ->has('transactions', 1)
+            ->where('selected', null)
+            ->where('search', 'TRX999')
+            ->where('searchError', 'Transaksi tidak ditemukan.')
+        );
+
+    $this->actingAs($pegawai)
+        ->get(route('payments.index', ['search' => 'trx005']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('HalamanStatusPembayaran')
+            ->where('selected.idTransaksi', 'TRX005')
+            ->where('searchError', null)
+        );
 });
 
 it('menolak akses detail pembayaran untuk owner dan pengguna tanpa login', function () {
@@ -184,11 +240,13 @@ it('tidak menyimpan status secara parsial saat gangguan', function () {
         'idAkun' => $pegawai->idAkun,
     ]);
 
-    $this->mock(PaymentService::class, function ($mock) {
-        $mock->shouldReceive('updateStatus')
-            ->once()
-            ->with(Mockery::type(Transaksi::class), Mockery::type('string'))
-            ->andThrow(new RuntimeException('database tidak tersedia'));
+    $failed = false;
+    DB::beforeExecuting(function (string $query) use (&$failed): void {
+        if (! $failed && str_contains($query, 'update "transaksi"')) {
+            $failed = true;
+
+            throw new RuntimeException('database tidak tersedia');
+        }
     });
 
     $response = $this->actingAs($pegawai)->patch(route('payments.update', $transaksi), [

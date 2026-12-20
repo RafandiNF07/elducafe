@@ -72,11 +72,7 @@ class OrderController extends Controller
     public function preview(PreviewOrderRequest $request): JsonResponse
     {
         $data = $request->validated();
-
-        $items = collect($data['items'])->map(fn (array $item): array => [
-            'idMenu' => (int) ($item['idMenu'] ?? $item['menu_id']),
-            'jumlah' => (int) ($item['jumlah'] ?? $item['quantity']),
-        ])->all();
+        $items = is_array($data['items'] ?? null) ? $data['items'] : [];
 
         return response()->json(
             $this->sistem->kirimPesanan($items, (int) ($data['noMeja'] ?? 0)),
@@ -86,11 +82,7 @@ class OrderController extends Controller
     public function store(StoreOrderRequest $request): RedirectResponse
     {
         $data = $request->validated();
-
-        $items = collect($data['items'])->map(fn (array $item): array => [
-            'menu_id' => (int) ($item['idMenu'] ?? $item['menu_id']),
-            'quantity' => (int) ($item['jumlah'] ?? $item['quantity']),
-        ])->all();
+        $items = is_array($data['items'] ?? null) ? $data['items'] : [];
 
         try {
             $this->sistem->simpanPesanan($items, (int) $data['noMeja']);

@@ -90,8 +90,13 @@ it('menolak menu dengan nama duplikat', function () {
         ->assertSessionHasErrors(['nama']);
 });
 
-it('menolak menu tanpa nama', function () {
+it('menolak menu tanpa nama melalui Sistem::validasiDataMenu (SD-11)', function () {
     $owner = Akun::factory()->owner()->create();
+
+    $this->partialMock(Sistem::class, function ($mock) {
+        $mock->shouldReceive('tambahMenu')->once()->passthru();
+        $mock->shouldReceive('validasiDataMenu')->once()->passthru();
+    });
 
     $this->actingAs($owner)
         ->post(route('menus.store'), ['harga' => 10000, 'kategori' => Menu::KATEGORI_MAKANAN])

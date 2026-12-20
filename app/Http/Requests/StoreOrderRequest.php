@@ -4,7 +4,6 @@ namespace App\Http\Requests;
 
 use App\Models\Transaksi;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class StoreOrderRequest extends FormRequest
 {
@@ -27,11 +26,11 @@ class StoreOrderRequest extends FormRequest
 
                 $mapped = $item;
 
-                if (! isset($mapped['idMenu']) && isset($mapped['menu_id'])) {
+                if (! array_key_exists('idMenu', $mapped) && array_key_exists('menu_id', $mapped)) {
                     $mapped['idMenu'] = $mapped['menu_id'];
                 }
 
-                if (! isset($mapped['jumlah']) && isset($mapped['quantity'])) {
+                if (! array_key_exists('jumlah', $mapped) && array_key_exists('quantity', $mapped)) {
                     $mapped['jumlah'] = $mapped['quantity'];
                 }
 
@@ -42,19 +41,23 @@ class StoreOrderRequest extends FormRequest
         }
     }
 
+    /**
+     * Validasi item & jumlah pesanan dijalankan oleh Sistem::validasiPesanan() (SD-13, SD-17).
+     *
+     * @return array<string, array<int, string>>
+     */
     public function rules(): array
     {
         return [
             'noMeja' => ['required', 'integer', 'min:1'],
             'table_number' => ['nullable', 'integer', 'min:1'],
-            'items' => ['required', 'array', 'min:1'],
-            'items.*.idMenu' => ['required', 'integer', Rule::exists('menu', 'idMenu')->withoutTrashed('deletedAt')],
-            'items.*.menu_id' => ['nullable', 'integer'],
-            'items.*.jumlah' => ['required', 'integer', 'min:1'],
-            'items.*.quantity' => ['nullable', 'integer', 'min:1'],
+            'items' => ['nullable', 'array'],
         ];
     }
 
+    /**
+     * @return array<string, string>
+     */
     public function messages(): array
     {
         return [
@@ -64,21 +67,7 @@ class StoreOrderRequest extends FormRequest
             'table_number.required' => 'Nomor meja wajib diisi.',
             'table_number.integer' => 'Nomor meja harus berupa bilangan bulat.',
             'table_number.min' => 'Nomor meja harus lebih dari nol.',
-            'items.required' => 'Pesanan harus memiliki minimal satu item.',
             'items.array' => 'Format pesanan tidak valid.',
-            'items.min' => 'Pesanan harus memiliki minimal satu item.',
-            'items.*.idMenu.required' => 'Menu wajib dipilih.',
-            'items.*.idMenu.integer' => 'Menu tidak valid.',
-            'items.*.idMenu.exists' => 'Menu tidak ditemukan.',
-            'items.*.menu_id.required' => 'Menu wajib dipilih.',
-            'items.*.menu_id.integer' => 'Menu tidak valid.',
-            'items.*.menu_id.exists' => 'Menu tidak ditemukan.',
-            'items.*.jumlah.required' => 'Jumlah wajib diisi.',
-            'items.*.jumlah.integer' => 'Jumlah harus berupa bilangan bulat.',
-            'items.*.jumlah.min' => 'Jumlah harus lebih dari nol.',
-            'items.*.quantity.required' => 'Jumlah wajib diisi.',
-            'items.*.quantity.integer' => 'Jumlah harus berupa bilangan bulat.',
-            'items.*.quantity.min' => 'Jumlah harus lebih dari nol.',
         ];
     }
 }

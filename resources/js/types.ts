@@ -98,6 +98,8 @@ export interface OrdersPageProps extends SharedProps {
 export interface PaymentsPageProps extends SharedProps {
     transactions: TransactionSummary[];
     selected: TransactionDisplay | null;
+    search?: string;
+    searchError?: string | null;
     loadError?: string | null;
 }
 

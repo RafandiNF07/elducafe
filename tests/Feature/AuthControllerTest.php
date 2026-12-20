@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\Akun;
+use App\Services\Sistem;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -48,7 +50,12 @@ it('mengarahkan pegawai ke halaman utama setelah login berhasil', function () {
     expect($this->app['auth']->id())->toBe($akun->idAkun);
 });
 
-it('menolak login dengan field wajib yang kosong', function () {
+it('menolak login dengan field wajib yang kosong melalui Sistem::periksaKelengkapanData', function () {
+    $this->partialMock(Sistem::class, function ($mock) {
+        $mock->shouldReceive('login')->once()->passthru();
+        $mock->shouldReceive('periksaKelengkapanData')->once()->passthru();
+    });
+
     $response = $this->from(route('login'))->post(route('login.attempt'), []);
 
     $response->assertRedirect(route('login'))
@@ -126,6 +133,34 @@ it('menampilkan pesan gangguan saat penyimpanan login gagal', function () {
         ->assertSessionHasErrors([
             'username' => 'Proses login tidak dapat dilakukan untuk sementara waktu…',
         ]);
+});
+
+it('menangani gangguan basis data saat pemeriksaan akun melalui Sistem::login (SD-05)', function () {
+    Akun::factory()->owner()->create([
+        'username' => 'owner',
+        'password' => 'password-rahasia',
+    ]);
+    RateLimiter::clear('login:127.0.0.1|owner');
+
+    $failed = false;
+    DB::beforeExecuting(function (string $query) use (&$failed): void {
+        if (! $failed && str_contains($query, 'from "akun"')) {
+            $failed = true;
+
+            throw new RuntimeException('database down');
+        }
+    });
+
+    $response = $this->from(route('login'))->post(route('login.attempt'), [
+        'username' => 'owner',
+        'password' => 'password-rahasia',
+    ]);
+
+    $response->assertRedirect(route('login'))
+        ->assertSessionHasErrors([
+            'username' => 'Proses login tidak dapat dilakukan untuk sementara waktu…',
+        ]);
+    $this->assertGuest();
 });
 
 it('mengarahkan pengguna login yang membuka login ke halaman utama', function () {

@@ -2,15 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\LoginGangguanException;
+use App\Exceptions\LoginRateLimitException;
 use App\Http\Requests\LoginRequest;
 use App\Services\Sistem;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
-use Throwable;
 
 class AuthController extends Controller
 {
@@ -31,39 +31,37 @@ class AuthController extends Controller
      */
     public function store(LoginRequest $request): RedirectResponse
     {
-        $username = $request->string('username')->toString();
+        $data = $request->validated();
+        $username = (string) ($data['username'] ?? '');
+        $password = (string) ($data['password'] ?? '');
         $rateLimitKey = sprintf('login:%s|%s', $request->ip(), Str::lower($username));
 
         try {
-            if (RateLimiter::tooManyAttempts($rateLimitKey, 5)) {
-                return $this->loginError(
-                    $request,
-                    'Terlalu banyak percobaan. Coba lagi dalam 1 menit.',
-                    RateLimiter::availableIn($rateLimitKey),
-                );
-            }
-
-            $akun = $this->sistem->login($username, $request->string('password')->toString());
-
-            if ($akun === null) {
-                RateLimiter::hit($rateLimitKey, 60);
-
-                return $this->loginError($request, 'Username atau password salah.');
-            }
-
-            RateLimiter::clear($rateLimitKey);
-
-            return redirect()
-                ->route('halaman-utama', status: 303)
-                ->with('success', "Selamat datang, {$akun->username}.");
-        } catch (Throwable $exception) {
+            $akun = $this->sistem->login($username, $password, $rateLimitKey);
+        } catch (LoginRateLimitException $exception) {
+            return $this->loginError($request, $exception->getMessage(), $exception->retryAfter);
+        } catch (LoginGangguanException $exception) {
             report($exception);
 
-            return $this->loginError(
-                $request,
-                'Proses login tidak dapat dilakukan untuk sementara waktu…',
-            );
+            return $this->loginError($request, $exception->getMessage());
         }
+
+        if ($akun === null) {
+            $validationErrors = $this->sistem->loginValidationErrors();
+
+            if ($validationErrors !== []) {
+                return redirect()
+                    ->route('login')
+                    ->withInput($request->except('password'))
+                    ->withErrors($validationErrors);
+            }
+
+            return $this->loginError($request, 'Username atau password salah.');
+        }
+
+        return redirect()
+            ->route('halaman-utama', status: 303)
+            ->with('success', "Selamat datang, {$akun->username}.");
     }
 
     /**

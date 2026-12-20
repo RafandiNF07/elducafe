@@ -4,7 +4,8 @@ use App\Models\Akun;
 use App\Models\DetailTransaksi;
 use App\Models\Menu;
 use App\Models\Transaksi;
-use App\Services\OrderService;
+use App\Services\Sistem;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 
 it('menampilkan halaman pemesanan dengan menu dan transaksi hari ini untuk pegawai', function () {
@@ -235,9 +236,15 @@ it('membaca nama menu terbaru dari relasi pada detail transaksi', function () {
         ->and($detail->hargaSatuan)->toBe('15000.00');
 });
 
-it('menghitung rincian dan total pesanan di server tanpa menyimpan transaksi', function () {
+it('menghitung rincian dan total pesanan di server melalui Sistem::hitungTotalHarga tanpa menyimpan transaksi (SD-13, SD-14)', function () {
     $pegawai = Akun::factory()->pegawai()->create();
     $menu = Menu::factory()->create(['nama' => 'Nasi Goreng', 'harga' => 15000]);
+
+    $this->partialMock(Sistem::class, function ($mock) {
+        $mock->shouldReceive('kirimPesanan')->once()->passthru();
+        $mock->shouldReceive('validasiPesanan')->once()->passthru();
+        $mock->shouldReceive('hitungTotalHarga')->once()->passthru();
+    });
 
     $this->actingAs($pegawai)
         ->postJson(route('orders.preview'), [
@@ -269,9 +276,14 @@ it('menolak pratinjau pesanan untuk owner dan tamu', function () {
     $this->actingAs($owner)->postJson(route('orders.preview'), $payload)->assertForbidden();
 });
 
-it('menolak pratinjau pesanan dengan jumlah tidak valid', function () {
+it('menolak pratinjau pesanan dengan jumlah tidak valid melalui Sistem::validasiPesanan (SD-17)', function () {
     $pegawai = Akun::factory()->pegawai()->create();
     $menu = Menu::factory()->create();
+
+    $this->partialMock(Sistem::class, function ($mock) {
+        $mock->shouldReceive('kirimPesanan')->once()->passthru();
+        $mock->shouldReceive('validasiPesanan')->once()->passthru();
+    });
 
     $this->actingAs($pegawai)
         ->postJson(route('orders.preview'), [
@@ -398,11 +410,13 @@ it('menampilkan pesan gagal saat gangguan penyimpanan dan tidak membuat transaks
     $pegawai = Akun::factory()->pegawai()->create();
     $menu = Menu::factory()->create();
 
-    $this->mock(OrderService::class, function ($mock) {
-        $mock->shouldReceive('createOrder')
-            ->once()
-            ->with(Mockery::type('int'), Mockery::type('array'), Mockery::type('int'))
-            ->andThrow(new RuntimeException('database tidak tersedia'));
+    $failed = false;
+    DB::beforeExecuting(function (string $query) use (&$failed): void {
+        if (! $failed && str_contains($query, 'insert into "transaksi"')) {
+            $failed = true;
+
+            throw new RuntimeException('database tidak tersedia');
+        }
     });
 
     $response = $this->actingAs($pegawai)->post(route('orders.store'), [
@@ -425,10 +439,13 @@ it('menampilkan pesan gagal saat gangguan pengubahan nomor meja', function () {
         'idAkun' => $pegawai->idAkun,
     ]);
 
-    $this->mock(OrderService::class, function ($mock) {
-        $mock->shouldReceive('updateTableNumber')
-            ->once()
-            ->andThrow(new RuntimeException('database tidak tersedia'));
+    $failed = false;
+    DB::beforeExecuting(function (string $query) use (&$failed): void {
+        if (! $failed && str_contains($query, 'update "transaksi"')) {
+            $failed = true;
+
+            throw new RuntimeException('database tidak tersedia');
+        }
     });
 
     $response = $this->actingAs($pegawai)->patch(route('orders.updateTable', $transaksi), [

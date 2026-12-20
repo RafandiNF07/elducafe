@@ -65,17 +65,19 @@ export default function HalamanPemesanan({
     });
 
     const cartKey = cart.map((entry) => `${entry.menu.idMenu}:${entry.quantity}`).join('|');
-    const previewReady =
-        cart.length > 0 &&
-        cart.every((entry) => entry.quantity >= 1 && Number.isFinite(entry.quantity));
     const [preview, setPreview] = useState<{
         cartKey: string;
         rincian: { menu_id: number; subtotal: string }[];
         totalHarga: string;
     } | null>(null);
+    const [previewError, setPreviewError] = useState<{
+        cartKey: string;
+        message: string;
+        itemErrors: Record<number, string>;
+    } | null>(null);
 
     useEffect(() => {
-        if (!previewReady) {
+        if (cart.length === 0) {
             return;
         }
 
@@ -91,7 +93,10 @@ export default function HalamanPemesanan({
                     ...getCsrfHeaders(),
                 },
                 body: JSON.stringify({
-                    noMeja: null,
+                    noMeja:
+                        tableNumber.trim() !== '' && Number(tableNumber) >= 1
+                            ? Number(tableNumber)
+                            : null,
                     items: cart.map((entry) => ({
                         idMenu: entry.menu.idMenu,
                         jumlah: entry.quantity,
@@ -99,18 +104,49 @@ export default function HalamanPemesanan({
                 }),
                 signal: controller.signal,
             })
-                .then((response) => (response.ok ? response.json() : null))
-                .then((data) => {
+                .then(async (response) => {
+                    const data = await response.json().catch(() => null);
+
                     if (ignore) {
                         return;
                     }
 
-                    if (data === null) {
+                    if (!response.ok || data === null) {
+                        const rawErrors =
+                            data && typeof data.errors === 'object' && data.errors !== null
+                                ? (data.errors as Record<string, string[]>)
+                                : {};
+                        const itemErrors: Record<number, string> = {};
+
+                        for (const [key, messages] of Object.entries(rawErrors)) {
+                            const match = key.match(/^items\.(\d+)\./);
+
+                            if (match && messages[0]) {
+                                const entry = cart[Number(match[1])];
+
+                                if (entry) {
+                                    itemErrors[entry.menu.idMenu] = messages[0];
+                                }
+                            }
+                        }
+
+                        const firstMessage =
+                            Object.values(rawErrors)[0]?.[0] ??
+                            (typeof data?.message === 'string'
+                                ? data.message
+                                : 'Jumlah pesanan tidak valid.');
+
                         setPreview(null);
+                        setPreviewError({
+                            cartKey,
+                            message: firstMessage,
+                            itemErrors,
+                        });
 
                         return;
                     }
 
+                    setPreviewError(null);
                     setPreview({
                         cartKey,
                         rincian: data.rincian,
@@ -129,10 +165,13 @@ export default function HalamanPemesanan({
             window.clearTimeout(timer);
             controller.abort();
         };
-    }, [cart, cartKey, previewReady]);
+    }, [cart, cartKey, tableNumber]);
+
+    const activePreviewError =
+        cart.length > 0 && previewError?.cartKey === cartKey ? previewError : null;
 
     const serverSubtotalLabel = (entry: CartEntry): string => {
-        if (entry.quantity < 1) {
+        if (activePreviewError?.itemErrors[entry.menu.idMenu] || entry.quantity < 1) {
             return formatRupiah('0.00');
         }
 
@@ -150,7 +189,7 @@ export default function HalamanPemesanan({
             return formatRupiah('0.00');
         }
 
-        if (!previewReady) {
+        if (activePreviewError !== null) {
             return '—';
         }
 
@@ -207,12 +246,14 @@ export default function HalamanPemesanan({
 
         if (next.length === 0) {
             setPreview(null);
+            setPreviewError(null);
         }
     };
 
     const resetNewOrder = () => {
         setCart([]);
         setPreview(null);
+        setPreviewError(null);
         setTableNumber('');
         setValidationError(null);
     };
@@ -222,27 +263,7 @@ export default function HalamanPemesanan({
             return;
         }
 
-        const tableValid = tableNumber.trim() !== '' && Number(tableNumber) >= 1;
-        const quantitiesValid = cart.every(
-            (entry) => entry.quantity >= 1 && Number.isFinite(entry.quantity),
-        );
-
-        let error: string | null = null;
-
-        if (cart.length === 0) {
-            error = 'Pilih minimal satu menu sebelum menyimpan.';
-        } else if (!tableValid) {
-            error = 'Nomor meja wajib diisi dengan benar.';
-        } else if (!quantitiesValid) {
-            error = 'Jumlah pesanan minimal 1.';
-        }
-
-        setValidationError(error);
-
-        if (error !== null) {
-            return;
-        }
-
+        setValidationError(null);
         setSubmitting(true);
 
         router.post(
@@ -263,6 +284,7 @@ export default function HalamanPemesanan({
                 onSuccess: () => {
                     setCart([]);
                     setPreview(null);
+                    setPreviewError(null);
                     setTableNumber('');
                     setValidationError(null);
                 },
@@ -334,7 +356,8 @@ export default function HalamanPemesanan({
 
     const tableError =
         validationError === 'Nomor meja wajib diisi dengan benar.' || Boolean(serverTableError);
-    const orderError = validationError ?? serverOrderError ?? serverTableError;
+    const orderError =
+        validationError ?? activePreviewError?.message ?? serverOrderError ?? serverTableError;
 
     return (
         <>
@@ -510,9 +533,15 @@ export default function HalamanPemesanan({
                                                 >
                                                     Hapus
                                                 </button>
-                                                {entry.quantity < 1 && (
+                                                {activePreviewError?.itemErrors[
+                                                    entry.menu.idMenu
+                                                ] && (
                                                     <span className="quantity-error">
-                                                        Jumlah pesanan minimal 1.
+                                                        {
+                                                            activePreviewError.itemErrors[
+                                                                entry.menu.idMenu
+                                                            ]
+                                                        }
                                                     </span>
                                                 )}
                                             </div>

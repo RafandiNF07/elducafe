@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\TransaksiTidakDitemukanException;
 use App\Http\Requests\UpdatePaymentRequest;
 use App\Models\Transaksi;
 use App\Services\Sistem;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -19,19 +21,53 @@ class PaymentController extends Controller
 
     /**
      * Display stored transactions together with their latest payment status.
+     *
+     * Bila parameter pencarian diisi, pencarian melewati Sistem::cariTransaksi()
+     * → Transaksi::cariTransaksi() sesuai SD-22.
      */
-    public function index(): Response
+    public function index(Request $request): Response
     {
-        return $this->renderPayments();
+        $search = trim($request->string('search')->toString());
+
+        if ($search === '') {
+            return $this->renderPayments();
+        }
+
+        try {
+            $transaksi = $this->sistem->cariTransaksi($search);
+
+            return $this->renderPayments(
+                selected: $this->sistem->ambilDetailTransaksi($transaksi->idTransaksi),
+                search: $search,
+            );
+        } catch (TransaksiTidakDitemukanException $exception) {
+            return $this->renderPayments(
+                selected: null,
+                search: $search,
+                searchError: $exception->getMessage(),
+            );
+        }
     }
 
     /**
      * Display the selected transaction's details on demand (UC-04 sd 19–22).
      */
-    public function show(Transaksi $transaksi): Response
+    public function show(string $idTransaksi): Response
     {
+        $normalized = trim($idTransaksi);
+
+        try {
+            $transaksi = $this->sistem->cariTransaksi($normalized);
+        } catch (TransaksiTidakDitemukanException $exception) {
+            return $this->renderPayments(
+                selected: null,
+                search: $normalized,
+                searchError: $exception->getMessage(),
+            );
+        }
+
         return $this->renderPayments(
-            $this->sistem->ambilDetailTransaksi($transaksi->idTransaksi),
+            selected: $this->sistem->ambilDetailTransaksi($transaksi->idTransaksi),
         );
     }
 
@@ -64,8 +100,11 @@ class PaymentController extends Controller
     /**
      * Render the payment list, optionally with one selected transaction's detail.
      */
-    private function renderPayments(?Transaksi $selected = null): Response
-    {
+    private function renderPayments(
+        ?Transaksi $selected = null,
+        string $search = '',
+        ?string $searchError = null,
+    ): Response {
         try {
             $transactions = $this->sistem->ambilDaftarTransaksi()
                 ->map(fn (Transaksi $transaksi) => $this->transactionListProps($transaksi));
@@ -75,6 +114,8 @@ class PaymentController extends Controller
             return Inertia::render('HalamanStatusPembayaran', [
                 'transactions' => [],
                 'selected' => $selected !== null ? $this->transactionDetailProps($selected) : null,
+                'search' => $search,
+                'searchError' => $searchError,
                 'loadError' => 'Daftar transaksi tidak dapat ditampilkan untuk sementara waktu…',
             ]);
         }
@@ -82,6 +123,8 @@ class PaymentController extends Controller
         return Inertia::render('HalamanStatusPembayaran', [
             'transactions' => $transactions,
             'selected' => $selected !== null ? $this->transactionDetailProps($selected) : null,
+            'search' => $search,
+            'searchError' => $searchError,
         ]);
     }
 
